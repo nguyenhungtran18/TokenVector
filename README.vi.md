@@ -4,8 +4,8 @@
 
 <p align="left">
   <img src="https://img.shields.io/badge/.NET-10-purple.svg?style=flat-square" alt=".NET 10">
-  <img src="https://img.shields.io/badge/version-1.0.11-blue.svg?style=flat-square" alt="phiên bản 1.0.11">
-  <img src="https://img.shields.io/badge/tests-135%2F135-brightgreen.svg?style=flat-square" alt="tests 134/134">
+  <img src="https://img.shields.io/badge/version-1.0.14-blue.svg?style=flat-square" alt="phiên bản 1.0.14">
+  <img src="https://img.shields.io/badge/tests-136%2F136-brightgreen.svg?style=flat-square" alt="tests 136/136">
   <img src="https://img.shields.io/badge/builtins-423-orange.svg?style=flat-square" alt="builtins 423">
   <img src="https://img.shields.io/badge/License-MIT-green.svg?style=flat-square" alt="Giấy phép: MIT">
 </p>
@@ -90,31 +90,31 @@ thêm.
 
 ## Vị trí trung thực — thắng ở đâu, thua ở đâu
 
-Đo ngày 2026-11-04 với **CPython 3.14.7** và **NumPy 2.5.2**
-(OpenBLAS 0.3.34, kernel Haswell). Phương pháp và checksum đầy đủ:
+Đo ngày 2026-11-12 với **CPython 3.14.7** và **NumPy 2.5.2**.
+Phương pháp và checksum đầy đủ:
 [`Release/benchmark/KETQUA.md`](Release/benchmark/KETQUA.md).
 
 **Với CPython, TokenVector thắng trên mọi kernel trong harness:**
 
 | kernel | TokenVector | CPython | nhanh hơn |
 |---|---|---|---|
-| fib(32) | 14,9 ms | 1169 ms | **78×** |
-| sort | 1,51 ms | 37659 ms | **24989×** (thuật toán khác; xem ghi chú) |
-| matmul32 (native) | 3,2 µs | 308 ms | **96250×** |
-| add | 0,582 ms | 1540 ms | **2647×** |
-| string | 5,28 ms | 337 ms | **64×** |
+| fib(32) | 14,74 ms | 1100,2 ms | **74,6×** |
+| sort | 1,370 ms | 37749 ms | **27554×** (thuật toán khác; xem ghi chú) |
+| matmul32 (native) | 3,1 µs | 313,7 ms | **101189×** |
+| add | 0,580 ms | 1540,6 ms | **2657×** |
+| string | 3,414 ms | 285,8 ms | **83,7×** |
 
 **Với NumPy thì có thắng có thua, và `string` giờ bị chặn ở `join` chứ
 không phải do cấp phát từng ký tự:**
 
 | kernel | TokenVector | NumPy 2.5.2 | nhanh hơn |
 |---|---|---|---|
-| matmul32 (`simd_gemm`, f64) | 3,3 µs | 5,2 µs | **TokenVector 1,58×** |
-| matmul32 (đường IL f32x4) | 9,5 µs | 5,2 µs | NumPy 1,83× |
-| add | 0,582 ms | 0,845 ms | **TokenVector 1,45×** |
-| sort | 1,51 ms | 3,93 ms | **TokenVector 2,61×** (thuật toán khác; xem ghi chú) |
-| string | 5,28 ms | 2,23 ms | NumPy 2,37× |
-| string — hàng SIMD scan | 4,58 ms | 2,23 ms | NumPy 2,05× |
+| matmul32 (`simd_gemm`, f64) | 3,1 µs | 5,3 µs | **TokenVector 1,71×** |
+| matmul32 (đường IL f32x4) | 9,0 µs | 5,3 µs | NumPy 1,71× |
+| add | 0,580 ms | 0,854 ms | **TokenVector 1,47×** |
+| sort | 1,370 ms | 3,932 ms | **TokenVector 2,87×** (thuật toán khác; xem ghi chú) |
+| string | 3,414 ms | 2,271 ms | NumPy 1,50× |
+| string — hàng SIMD scan | 3,326 ms | 2,271 ms | NumPy 1,46× |
 
 NumPy là mã native (BLAS/ufuncs), không phải runtime managed. Đường IL
 không thể đua đều với BLAS; `simd_gemm` là đường native. Hàng sort dùng
@@ -129,7 +129,7 @@ in ra. **Gate không xanh thì các tuyên bố trên không đứng.**
 
 | Gate | Lệnh | Kết quả |
 |---|---|---|
-| Chấp nhận compiler | `powershell -File Release\tools\testkit_gate.ps1` | **134/134** đạt, **42/42** case âm bị từ chối đúng |
+| Chấp nhận compiler | `powershell -File Release\tools\testkit_gate.ps1` | **136/136** đạt, **44/44** case âm bị từ chối đúng |
 | Điểm bất động tự sinh | `Release\tools\vong.exe` | **IL_IDENTICAL** (133 file) |
 | Hiệu năng | `powershell -File Release\tools\perf_gate.ps1` | 4 kernel, best-of-5, **có so checksum** |
 | Tự kiểm luật lint | `powershell -File Release\tools\lint_rules_gate.ps1` | Bắt đủ 8 bẫy, 0 báo nhầm |

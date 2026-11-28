@@ -30,18 +30,19 @@ dist\tkvc-tv.exe demo.tkv demo.exe run
 ```
 
 Kết quả là một `.exe` khoảng **6 KB** (hello-world) chạy được trên mọi máy có
-.NET Framework — **không Python, không bundle runtime, không venv**.
+**.NET 10** (chương trình thường cũng chạy trên .NET Framework 4.8) —
+**không Python, không bundle runtime, không venv**.
 
 ---
 
 ## 1. Tình trạng — đã kiểm chứng, không phải hứa hẹn
 
 Mọi dòng dưới đây đều do một cổng trong repo này kiểm tra. Số liệu ngày
-2026-11-04.
+2026-11-12.
 
 | Cổng | Lệnh | Kết quả |
 |---|---|---|
-| Nghiệm thu compiler | `powershell -File tools\testkit_gate.ps1` | **135/135** PASS, **44/44** negative bị từ chối đúng |
+| Nghiệm thu compiler | `powershell -File tools\testkit_gate.ps1` | **136/136** PASS, **44/44** negative bị từ chối đúng |
 | Fixpoint tự biên dịch | `tools\vong.exe` | **IL_IDENTICAL** (133 file) |
 | Hiệu năng | `powershell -File tools\perf_gate.ps1` | 4 kernel, best-of-5, **có so checksum** |
 | Tự kiểm bộ luật lint | `powershell -File tools\lint_rules_gate.ps1` | Bắt đủ 8 bẫy, 0 báo nhầm |
@@ -61,19 +62,18 @@ Mọi dòng dưới đây đều do một cổng trong repo này kiểm tra. S�
 
 ## 1b. TokenVector đấu ở đâu — và KHÔNG đấu ở đâu
 
-Đo ngày 2026-11-04 với **CPython 3.14.7** và **NumPy 2.5.2**
-(OpenBLAS 0.3.34, kernel "Haswell"). Phương pháp và checksum đầy đủ:
-`benchmark/KETQUA.md`.
+Đo ngày 2026-11-12 với **CPython 3.14.7** và **NumPy 2.5.2**.
+Phương pháp và checksum đầy đủ: `benchmark/KETQUA.md`.
 
 **Với CPython, TokenVector thắng trên mọi kernel trong harness:**
 
 | kernel | TokenVector | CPython | TokenVector nhanh hơn |
 |---|---|---|---|
-| fib(32) | 14,9 ms | 1169 ms | **78×** |
-| sort | 1,51 ms | 37659 ms | **24989×** (thuật toán khác; xem ghi chú) |
-| matmul32 (native) | 3,2 µs | 308 ms | **96250×** |
-| add | 0,582 ms | 1540 ms | **2647×** |
-| string | 5,28 ms | 337 ms | **64×** |
+| fib(32) | 14,74 ms | 1100,2 ms | **74,6×** |
+| sort | 1,370 ms | 37749 ms | **27554×** (thuật toán khác; xem ghi chú) |
+| matmul32 (native `matmul`) | 3,1 µs | 313,7 ms | **101189×** |
+| add | 0,580 ms | 1540,6 ms | **2657×** |
+| string | 3,414 ms | 285,8 ms | **83,7×** |
 
 **Với NumPy thì có thắng có thua, và `string` giờ bị chặn bởi `join`
 chứ không phải do cấp phát từng ký tự:** NumPy là CPython gọi **mã máy
@@ -81,12 +81,12 @@ native**, không phải runtime managed:
 
 | kernel | TokenVector | NumPy | nhanh hơn |
 |---|---|---|---|
-| matmul32 (`simd_gemm`, f64) | 3,3 µs | 5,2 µs | **TokenVector 1,58×** |
-| matmul32 (đường IL f32x4) | 9,5 µs | 5,2 µs | NumPy 1,83× |
-| add | 0,582 ms | 0,845 ms | **TokenVector 1,45×** |
-| sort | 1,51 ms | 3,93 ms | **TokenVector 2,61×** (thuật toán khác; xem ghi chú) |
-| string | 5,28 ms | 2,23 ms | NumPy 2,37× |
-| string — hàng SIMD scan | 4,58 ms | 2,23 ms | NumPy 2,05× |
+| matmul32 (`simd_gemm`, f64) | 3,1 µs | 5,3 µs | **TokenVector 1,71×** |
+| matmul32 (đường IL f32x4) | 9,0 µs | 5,3 µs | NumPy 1,71× |
+| add | 0,580 ms | 0,854 ms | **TokenVector 1,47×** |
+| sort | 1,370 ms | 3,932 ms | **TokenVector 2,87×** (thuật toán khác; xem ghi chú) |
+| string | 3,414 ms | 2,271 ms | NumPy 1,50× |
+| string — hàng SIMD scan | 3,326 ms | 2,271 ms | NumPy 1,46× |
 
 NumPy là mã native (BLAS/ufuncs), không phải runtime managed. Đường IL
 không thể đua đều với BLAS; `simd_gemm` là đường native. Hàng sort dùng
@@ -95,10 +95,9 @@ phạm vi, nên tỉ lệ đó đo thuật toán khác chứ không phải compa
 tổng quát.
 
 **Vậy vị trí trung thực là: TokenVector là thay thế CPython.** Trong
-harness này, tốc độ đo được so với CPython là **64×–96250×** và có SIMD
+harness này, tốc độ đo được so với CPython là **84×–101189×** và có SIMD
 thật. Đường IL thuần không thể đuổi tới hiệu năng BLAS `f64` trên .NET
-.NET 10; `simd_gemm` thì có, qua một kernel native, mà không cần đổi
-runtime.
+10; `simd_gemm` thì có, qua một kernel native, mà không cần đổi runtime.
 
 ## 2. TokenVector KHÔNG phải là gì
 
