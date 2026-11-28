@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.0.15] - 2026-11-29
+
+### Changed
+
+- Bundled compiler refreshed to TokenVector 1.0.15 (`tkvc-tv.exe`): revert two
+  experimental fullstep bridge optimizations (M4 grad-cat, M4b fp16 foreach
+  sync) that broke GPT2-medium training loss (3.89 -> 10.82 = ln(V)); verified
+  1.0.14 numerics restored.
+- Gate re-verified: 136/136, negative 44/44, self-host IL_IDENTICAL.
+
 ## [1.0.14] - 2026-11-12
 
 ### Changed
