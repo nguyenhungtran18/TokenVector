@@ -2737,6 +2737,31 @@ def _make_extern_class_method_return_ta(method_name: "str") -> "func(TypeAnn)->T
     return _return_ta
 
 
+def _extern_lookup_dtype(obj_ta: "TypeAnn", method_name: "str") -> "str":
+    """2026-12-10: dtype to look up an extern method by. For a scalar
+    `object` variable the binding carries no concrete class, so resolve
+    the unique extern class declaring this method; otherwise obj dtype."""
+    dt = obj_ta.dtype
+    if dt != 'object':
+        return dt
+    found = ""
+    found_n = 0
+    for cn in il_extern_dtype._EXTERN_CLASS_DEFS:
+        okc = True
+        try:
+            il_extern_dtype._extern_class_method_lookup(cn, method_name)
+        except KeyError:
+            okc = False
+        except SyntaxError:
+            okc = False
+        if okc:
+            found = cn
+            found_n = found_n + 1
+    if found_n == 1:
+        return found
+    return dt
+
+
 def _make_extern_class_method_codegen(method_name: "str") -> "func(TkvNode,Scope,list[str],str,Ctx)":
     """Factory tra codegen_fn dung CHUNG cho MOI extern-class khai method
     trung ten 'method_name' (xem ghi chu khoi tren ve ly do khong the dong
@@ -2748,7 +2773,7 @@ def _make_extern_class_method_codegen(method_name: "str") -> "func(TkvNode,Scope
         nonlocal method_name
         obj_name, _mname, args = ea_str(node), eb_str(node), ec_ds(node)
         obj_ta = scope.tra(obj_name).ta
-        decl, m = _extern_class_method_lookup(obj_ta.dtype, method_name)
+        decl, m = _extern_class_method_lookup(_extern_lookup_dtype(obj_ta, method_name), method_name)
         param_dtypes = il_extern_dtype.ex_pt_params(m)
         if len(args) != len(param_dtypes):
             raise SyntaxError(
@@ -2802,7 +2827,7 @@ def _make_extern_class_property_setter_codegen(method_name: "str") -> "func(TkvN
         nonlocal method_name
         obj_name, _mname, args = ea_str(node), eb_str(node), ec_ds(node)
         obj_ta = scope.tra(obj_name).ta
-        decl, m = _extern_class_method_lookup(obj_ta.dtype, method_name)
+        decl, m = _extern_class_method_lookup(_extern_lookup_dtype(obj_ta, method_name), method_name)
         param_dtypes = il_extern_dtype.ex_pt_params(m)
         if len(args) != len(param_dtypes):
             raise SyntaxError(
@@ -2840,7 +2865,7 @@ def _make_extern_class_method_void_codegen(method_name: "str") -> "func(TkvNode,
         nonlocal method_name
         obj_name, _mname, args = ea_str(node), eb_str(node), ec_ds(node)
         obj_ta = scope.tra(obj_name).ta
-        decl, m = _extern_class_method_lookup(obj_ta.dtype, method_name)
+        decl, m = _extern_class_method_lookup(_extern_lookup_dtype(obj_ta, method_name), method_name)
         param_dtypes = il_extern_dtype.ex_pt_params(m)
         if len(args) != len(param_dtypes):
             raise SyntaxError(

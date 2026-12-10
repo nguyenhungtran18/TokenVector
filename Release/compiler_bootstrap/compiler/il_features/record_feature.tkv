@@ -619,6 +619,13 @@ def compile_method_call(node: "TkvNode", scope: "Scope", out: "list[str]", dtype
             if _mk2 is not None:
                 _mk2(node, scope, out, dtype, ctx)
                 return
+            _mk3 = None
+            for _kk in ctx.reg.expr_method_codegen:
+                if _kk == khoa_method('extern_class', method_name):
+                    _mk3 = ctx.reg.expr_method_codegen[_kk]
+            if _mk3 is not None:
+                _mk3(node, scope, out, dtype, ctx)
+                return
     if obj_ta.shape_ten != 'record':
         raise SyntaxError(
             f"il_codegen: '.{method_name}(...)' chi dung duoc tren bien kieu record, string "
