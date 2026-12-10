@@ -45,6 +45,7 @@ from il_features.list_type import (
     compile_tuple_lit_theo_ta as _compile_tuple_lit_theo_ta,
     compile_theo_ta as _compile_theo_ta,
     value_dtype_spec_for_ta as _value_dtype_spec_for_ta,
+    ta_to_spec as _ta_to_spec,
     reject_if_nested_container_elem as _reject_if_nested_container_elem,
     il_container_type_of_spec as _il_container_type_of_spec)
 from il_features.bytearray_type import il_bytearray_type as _il_bytearray_type  # muc 6.8 (3/4, 2026-08-13): dang ky parser/codegen luc import, xem module do
@@ -195,6 +196,17 @@ def _module_table_ta(gdtype: "str") -> "TypeAnn":
     biet nhau DUY NHAT o cho gdtype co nam trong IL_SCALAR khong."""
     if gdtype in IL_SCALAR:
         return None
+    if gdtype == 'bytebuffer':
+        # 2026-12-05 (T3): bo dem byte cap module -> '.field public static
+        # uint8[]'. Worker cua `parallel_for` chi nhan duoc i32, nen duong DUY
+        # NHAT de chia se bo dem cho luong khac la field tinh nay (doc bang
+        # ldsfld trong worker).
+        return TypeAnn('u8array', 'u8array')
+    if gdtype in ('bytes', 'bytearray'):
+        # Cung ly do, dang List<uint8> -> '.field public static List<uint8>'.
+        # Giu dung TypeAnn ma parser sinh ra cho 2 kieu nay (dtype 'i32',
+        # shape loai byte) de il_type_str/index/len dung chung duong da kiem.
+        return TypeAnn('i32', gdtype)
     # P6 (2026-09-08): dung THANG bo doc kieu cua DSL thay vi mot regex
     # rieng - them 'dict[K,V]' khong phai sua regex, va sai lech giua hai
     # cach doc kieu la nguon bug am tham.
@@ -264,6 +276,15 @@ def _func_slot_il_dtype(dtype: "str") -> "str":
 
 
 def il_type_str(type_ann: "TypeAnn", records: "dict[str,list[(str,TkvTypeAnn)]]" = None) -> "str":
+    if type_ann is not None and type_ann.dtype == 'u8array' and not type_ann.shape_ten:
+        return 'uint8[]'
+    # 2026-11-30: void-returning worker for parallel_for.
+    if type_ann is not None and type_ann.dtype == 'void':
+        return 'void'
+    # 2026-12-10: scalar `object` (System.Object) for module globals holding
+    # extern-class instances; boxed via existing want_dtype=='object' path.
+    if type_ann is not None and type_ann.dtype == 'object':
+        return 'class [mscorlib]System.Object'
     # Wave 2 (2026-07-29) - container long nhau: khi elem_ta duoc gan (List
     # chua List/Dict khac, hoac Dict co GIA TRI la List/Dict khac), DE QUY
     # goi lai chinh minh de tinh kieu IL cua phan tu/gia tri long ben trong,
@@ -274,6 +295,10 @@ def il_type_str(type_ann: "TypeAnn", records: "dict[str,list[(str,TkvTypeAnn)]]"
             inner = il_type_str(type_ann.elem_ta, records)
             return f'class [mscorlib]System.Collections.Generic.List`1<{inner}>'
         return il_list_type(type_ann.dtype, records, il_extern_dtype._EXTERN_CLASS_DEFS)
+    if type_ann.shape_ten == 'u8array':
+        # Hidden local type for builtins that hold a raw byte[] on the stack
+        # (e.g. path_read_bytes). Not a user-facing dtype.
+        return 'uint8[]'
     if type_ann.shape_ten in ('bytearray', 'bytes'):
         # muc 6.8 (3/4 va 4/4, 2026-08-13): List<uint8> - CHI khac List<i32>
         # cua list[i32] o KICH THUOC phan tu, xem bytearray_type.py/
@@ -912,6 +937,11 @@ def _infer_dtype(reg: "Registry", node: "TkvNode", scope: "Scope", func_table: "
         # khong se tra ve sai 'Box' -> hidden temp local bi khai bao kieu
         # 'Box' (khong ton tai trong IL_SCALAR) -> KeyError luc gen locals_sig.
         container_ta = scope.tra(ea_str(node)).ta
+        if container_ta.shape_ten == 'u8array' or (container_ta.dtype == 'u8array' and not container_ta.shape_ten):
+            # 2026-12-03: bytebuffer[i] la BYTE, doc len stack thi ECMA-335
+            # chuan hoa so nho thanh int32, nen dtype phan tu la 'i32'.
+            # Khong tra container_ta.dtype ('u8array') nhu mac dinh ben duoi.
+            return 'i32'
         if container_ta.shape_ten == 'record':
             if record_methods:
                 dunder = record_methods.get(container_ta.dtype, {}).get('__getitem__')
@@ -925,6 +955,15 @@ def _infer_dtype(reg: "Registry", node: "TkvNode", scope: "Scope", func_table: "
                 return container_ta.tuple_dtypes[0]
             k_tup = _chi_so_hang_tuple(eb_ds(node), container_ta)
             return container_ta.tuple_dtypes[k_tup]
+        # 2026-11-29: `b = grid[i]` voi grid: "list[list[i32]]" phai tra
+        # 'list[i32]', KHONG phai leaf 'i32'. Truoc day deduce_index tra
+        # container_ta.dtype (luon la LEAF cua container long nhau) -> bien
+        # 'b' duoc khai bao sai kieu -> len(b)/b.append() bao "dtype='i32'",
+        # hoac doc/ghi sai stack -> AccessViolation. Dung chung nguon su that
+        # ta_to_spec() nhay da dung o _compile_index_store / argument coercion.
+        if (container_ta.elem_ta is not None and
+                container_ta.elem_ta.shape_ten in ('list', 'dict', 'set', 'frozenset')):
+            return _ta_to_spec(container_ta.elem_ta)
         return container_ta.dtype
     if tag == 'method_call_expr':
         # B4 (2026-08-05, sua doc lap tren 2 nhanh, gop lai): TRUOC day CHI
@@ -2519,6 +2558,16 @@ def _expr_index(node: "TkvNode", scope: "Scope", out: "list[str]", dtype: "str",
         # tin ly thuyet.
         _list_compile_index_list(name, indices, scope, out, dtype, ctx)
         return
+    if type_ann.shape_ten == 'u8array' or (type_ann.dtype == 'u8array' and not type_ann.shape_ten):
+        # 2026-12-03: 'b[i]' tren bytebuffer -> ldelem.u1, gia tri doc ra la
+        # BYTE (0..255); _widen_if_needed dua len i32 i64 neu can.
+        if len(indices) != 1:
+            raise SyntaxError(f"il_codegen: bytebuffer '{name}' chi ho tro 1 chi so")
+        _load_var_ref(name, scope, out)
+        _compile_expr(indices[0], scope, out, 'i32', ctx)
+        out.append('    ldelem.u1')
+        _widen_if_needed('i32', dtype, out)
+        return
     if type_ann.shape_ten == 'dict':
         _dict_compile_index_dict(name, indices, scope, out, dtype, ctx)
         return
@@ -3913,6 +3962,9 @@ def _compile_extern_object_arg(arg_node: "TkvNode", scope: "Scope", out: "list[s
     if want_dtype == 'object' and actual in _EXTERN_ARG_VALUE_DTYPES:
         il_type = il_extern_dtype._EXTERN_DTYPE_TO_IL[actual]
         out.append(f'    box {il_type}')
+    elif isinstance(want_dtype, str) and want_dtype.startswith('struct:'):
+        # 2026-11-29: boxed struct (OpCode, ...) -> unbox.any before the call.
+        out.append('    unbox.any ' + il_extern_dtype._extern_struct_il(want_dtype))
     elif isinstance(want_dtype, str) and want_dtype.startswith('array['):
         # Phase 9g (2026-08-27): _compile_expr o tren da day 1 List<T>
         # TokenVector len stack (dtype PHIA TOKENVECTOR cua 'array[T]' la
@@ -3945,7 +3997,10 @@ def _compile_extern_object_arg(arg_node: "TkvNode", scope: "Scope", out: "list[s
         # dtype phan tu, nen ket qua THAT SU tren stack CHAC CHAN dung
         # list[T] mong doi, AN TOAN bo qua check (None != la "khong xac
         # dinh duoc tinh", khong phai "sai kieu").
-        if actual is not None and actual != want_list_dtype:
+        # 2026-11-30: a builtin may already emit a real CLR array T[] with
+        # dtype `array[T]`; in that case skip the List<T>.ToArray() marshal.
+        already_array = actual is not None and actual == want_dtype
+        if not already_array and actual is not None and actual != want_list_dtype:
             # Fix (review Phase 9i Task 2): thong bao loi cu hardcode
             # 'list[T]' bat ke muc long thuc te cua want_dtype - voi
             # 'array[array[T]]' (2 cap), dtype TokenVector-facing that su
@@ -3961,14 +4016,14 @@ def _compile_extern_object_arg(arg_node: "TkvNode", scope: "Scope", out: "list[s
                 f"annotation kieu mac dinh suy 'list[int]' (TkvInt, bignum) chu khong "
                 f"phai {want_list_dtype!r}, truyen vao day se gay ArrayTypeMismatchException "
                 f"luc chay (khong phai loi bien dich ro rang)")
-        if isinstance(elem, str) and elem.startswith('array['):
+        if not already_array and isinstance(elem, str) and elem.startswith('array['):
             # Phase 9i (2026-08-28): 'array[array[T]]' - KHONG co method
             # BCL 1-dong nao lam List<List<T>> -> T[][] (khac 1 cap) -
             # phat 1 vong lap IL that qua module nested_array_extern.
             inner_elem = elem[len('array['):-1]
             extern_class_defs = (ctx.extern_class_defs if ctx is not None else None) or il_extern_dtype._EXTERN_CLASS_DEFS
             emit_arg_marshal_loop(inner_elem, extern_class_defs, ctx, out)
-        else:
+        elif not already_array:
             il_elem = _il_array_elem_type(elem)
             list_il = f"class [mscorlib]System.Collections.Generic.List`1<{il_elem}>"
             # Ghi chu IL: kieu tra ve cua 1 method tren generic type CU THE hoa
@@ -4166,6 +4221,13 @@ def _expr_call(node: "TkvNode", scope: "Scope", out: "list[str]", dtype: "str", 
         if arg_ta.shape_ten == 'tuple' and arg_ta.tuple_dtypes:
             # len(t) tren tuple: hang so tai bien dich (2026-10-01)
             out.append('    ldc.i4 ' + str(len(arg_ta.tuple_dtypes)))
+            _widen_if_needed('i32', dtype, out)
+            return
+        if arg_ta.shape_ten == 'u8array' or (arg_ta.dtype == 'u8array' and not arg_ta.shape_ten):
+            # 2026-12-03: len(bytebuffer) = ldlen cua mang byte.
+            _load_var_ref(ea_str(arg), scope, out)
+            out.append('    ldlen')
+            out.append('    conv.i4')
             _widen_if_needed('i32', dtype, out)
             return
         if arg_ta.shape_ten == 'f32buf':
@@ -4652,7 +4714,29 @@ def _compile_index_store(name: "str", indices: "list[TkvNode]", value_node: "Tkv
             # 'ds[i] = (a, b)' (2026-09-26): tuple theo kieu phan tu da khai
             _compile_tuple_lit_theo_ta(value_node, type_ann.elem_ta, scope, out, ctx)
         else:
-            _compile_expr(value_node, scope, out, type_ann.dtype, ctx)
+            # 2026-11-29: `list[list[i32]]` / `list[dict[...]]` / `list[set[...]]`.
+            # `type_ann.dtype` is only the LEAF dtype ('i32' for a
+            # `list[list[i32]]` field), so two things went wrong:
+            #   1. the value was compiled with requested dtype 'i32' and
+            #      `_widen_if_needed` emitted `TkvInt::ToI32` on the whole
+            #      List reference (OverflowException at runtime);
+            #   2. a local list literal is inferred as `list[int]`
+            #      (List<TkvInt>), which is not assignment-compatible with
+            #      the field's `List<List<int32>>`.
+            # Mirror the argument-coercion path used for function calls:
+            # coerce `list[int]` -> `list[i32]` with the same loop, else hand
+            # the full element spec to the compiler.
+            _elem_ta = type_ann.elem_ta
+            _nested = (_elem_ta is not None and
+                       _elem_ta.shape_ten in ('list', 'dict', 'set', 'frozenset'))
+            if (_nested and _elem_ta.shape_ten == 'list' and
+                    _coerce_can(value_node, _elem_ta, scope) == 1):
+                _vta, _need = _list_coerce_pair(value_node, _elem_ta, scope)
+                _emit_container_coerce(value_node, _vta, _elem_ta, scope, out, ctx)
+            else:
+                val_ctx_dtype = (_ta_to_spec(_elem_ta) if _nested
+                                 else type_ann.dtype)
+                _compile_expr(value_node, scope, out, val_ctx_dtype, ctx)
         # Wave 2 (2026-07-29): il_type_str (DE QUY) thay il_list_type THANG
         # - dung dung ca khi 'name' la List<List<T>>/List<Dict<K,V>> (xem
         # il_codegen.py's il_type_str); voi list thuong ra CUNG 1 chuoi.
@@ -4700,6 +4784,16 @@ def _compile_index_store(name: "str", indices: "list[TkvNode]", value_node: "Tkv
             f"il_codegen: '{name}[i] = ...' khong hop le - string la BAT BIEN "
             f"trong Python that (gan qua chi so nem TypeError luc CPython chay "
             f"that), TokenVector cung khong ho tro.")
+    if type_ann.shape_ten == 'u8array' or (type_ann.dtype == 'u8array' and not type_ann.shape_ten):
+        # 2026-12-03: 'b[i] = v' tren bytebuffer -> stelem.i1; gia tri duoc
+        # tinh voi dtype i32 roi IL tu cat xuong 1 byte (giong conv.u1).
+        if len(indices) != 1:
+            raise SyntaxError(f"il_codegen: bytebuffer '{name}' chi ho tro 1 chi so")
+        _load_var_ref(name, scope, out)
+        _compile_expr(indices[0], scope, out, 'i32', ctx)
+        _compile_expr(value_node, scope, out, 'i32', ctx)
+        out.append('    stelem.i1')
+        return
     if type_ann.shape_ten == 'f32buf':
         # P6 (2026-09-29, port tu bootstrap _compile_index_store): 'a[i] = v'
         # -> stind.r4 tai dia chi a + i*4. KHONG dung set_Item/get_Item.
@@ -6005,6 +6099,7 @@ def _lp_typed_local_decl(reg: "Registry", line: "str", lines: "list[(i32,str)]",
         return _lp_assign(reg, name + ' = ' + rhs, lines, pos, indent_level, sig,
                           known_shapes, parse_block_fn)
     if type_ann.shape_ten not in ('func', 'defaultdict', 'counter', '') \
+            and type_ann.shape_ten != 'u8array' \
             and not is_list_of_tuple and not is_container_of_func:
         # Pham vi Phase 3.3/3.2: CHI khai bao local kieu 'func'/'defaultdict'/
         # 'counter'/'list[(K,V)]' co cu phap tuong minh (list[(K,V)] can
@@ -7096,7 +7191,18 @@ def _first_pass_collect_locals(reg: "Registry", stmts: "list[i32]", sig: "TkvSig
 def _fpw_idx_assign(stmt: "i32", ctx: "WalkCtx"):
     for idx_node in lay_ds_nut(stmt, 'idx_nodes'):
         ctx.collect_ternary_temps(idx_node)
-    ctx.collect_ternary_temps(lay_nut(stmt, 'rhs_node'))
+    _rhs_ta = lay_nut(stmt, 'rhs_node')
+    ctx.collect_ternary_temps(_rhs_ta)
+    # 2026-11-29: nested container index-store (`grid[0] = [1, 2]`) may need
+    # the same `list[int]` -> `list[i32]` coercion used for call arguments.
+    # `_emit_container_coerce` reads these three hidden locals by name, so
+    # they must exist in the first-pass local table BEFORE codegen emits the
+    # `idx_assign` body (otherwise: "bien __coerceN_src chua duoc khai bao").
+    # Harmless when no coercion is emitted (three unused IL locals).
+    _tag = '__coerce' + str(nid(_rhs_ta))
+    ctx.declare_named(_tag + '_src', TypeAnn('int', 'list'))
+    ctx.declare_named(_tag + '_out', TypeAnn('i32', 'list'))
+    ctx.declare_named(_tag + '_i', TypeAnn('i32', None))
 
 
 # _fpw_attr_assign da chuyen sang il_features/record_feature.py's
@@ -7524,8 +7630,12 @@ def _stmt_assign_scalar(stmt: "i32", scope: "Scope", body: "list[str]", body_dty
         # Bang cap module (dict/list/set) gan lai bang 'global X = <bien>' (2026-09-29):
         # kieu truong PHAI theo il_type_str nhu luc doc (ldsfld) - truoc day luon
         # IL_SCALAR[dtype] -> 'stsfld int32' vao truong Dictionary (MissingFieldException).
-        g_il_st = IL_SCALAR[var_ta.dtype]
-        if not var_ta.la_vo_huong():
+        # 2026-12-05 (T3): tinh CO DIEU KIEN. Truoc day dong dau tra thang
+        # IL_SCALAR[dtype] nen 'global g = <bytebuffer>'
+        # (dtype='u8array') nem KeyError TRUOC khi kip re sang il_type_str.
+        if var_ta.la_vo_huong():
+            g_il_st = IL_SCALAR[var_ta.dtype]
+        else:
             g_il_st = il_type_str(var_ta)
         body.append(f'    stsfld {g_il_st} {scope.class_name}::{_il_ident(name)}')
         return
@@ -8700,10 +8810,10 @@ def gen_il_function(reg: "Registry", sig: "TkvSig", body_lines: "list[str]", wit
         # sau 1 'ret' binh thuong o cuoi ham, day chinh la loai bug da tim
         # thay truoc do (InvalidProgramException do 'br' thua sau 'ret').
         body.append(f'  {epilogue_lbl}:')
-        if sig.return_type is not None:          # ham void: khong co __ret_tmp
+        if (sig.return_type is not None and sig.return_type.dtype != 'void'):
             _load_var_ref('__ret_tmp', scope, body)
         body.append('    ret')
-    elif sig.return_type is None:
+    elif sig.return_type is None or (sig.return_type is not None and sig.return_type.dtype == 'void'):
         # BUG THAT tim thay qua khoang trong ngon ngu #1 (method 'scale'
         # mutate field, khong 'return' - CIL void KHONG duoc "roi tu do"
         # het than ham ma khong co 'ret', khac cach Python that ngam dinh
@@ -9281,6 +9391,8 @@ def gen_il_program(reg: "Registry", sig_body_pairs: "list[(TkvSig,list[str],i32)
         if gname in bang_ta_cr:
             t_ta = bang_ta_cr[gname]
         il_t = IL_SCALAR[gdtype] if t_ta is None else il_type_str(t_ta)
+        if gdtype == 'object':
+            il_t = 'class [mscorlib]System.Object'
         # public (2026-09-29): method cua RECORD (class khac) cung doc duoc bang/bien cap module.
         all_lines.append(f"  .field public static {il_t} {_il_ident(gname)}")
     for sig, body_lines, start_line in sig_body_pairs:

@@ -190,9 +190,13 @@ def compile_atomic_inc(args: "list[TkvNode]", scope: "Scope", out: "list[str]", 
 
 def compile_parallel_for(args: "list[TkvNode]", scope: "Scope", out: "list[str]", dtype: "str", ctx: "Ctx"):
     """parallel_for(fn, n): chay fn(i) cho i = 0..n-1 SONG SONG (System.Threading.Tasks.Parallel.For).
-    fn PHAI la ham top-level 'def fn(i: "i32") -> "void"'; fn phai an toan da luong (dung atomic_add/lock)."""
-    if len(args) != 2 or ekind(args[0]) != 'var':
-        raise SyntaxError("il_codegen: parallel_for(fn, n) can ten ham worker va so vong lap n")
+    fn PHAI la ham top-level 'def fn(i: "i32") -> "void"'; fn phai an toan da luong (dung atomic_add/lock).
+
+    2026-12-05 (T3): dang 3 tham so 'parallel_for(fn, n, luong)' gioi han so
+    luong bang ParallelOptions.MaxDegreeOfParallelism (luong=1 chay TUAN TU
+    tren luong goi - dung de do moc 1 luong cua cung mot doan ma)."""
+    if (len(args) != 2 and len(args) != 3) or ekind(args[0]) != 'var':
+        raise SyntaxError("il_codegen: parallel_for(fn, n[, luong]) can ten ham worker va so vong lap n")
     fn_name = ea_str(args[0])
     sig = ctx.func_table.get(fn_name)
     if sig is None or len(sig.params) != 1 or sig.params[0].type_ann.dtype != 'i32' or not sig.params[0].type_ann.la_vo_huong():
@@ -201,10 +205,18 @@ def compile_parallel_for(args: "list[TkvNode]", scope: "Scope", out: "list[str]"
         raise SyntaxError("il_codegen: parallel_for: '" + fn_name + "' phai tra void (khai bao -> \"void\")")
     out.append('    ldc.i4.0')
     ctx.compile_expr(args[1], scope, out, 'i32', ctx)
+    if len(args) == 3:
+        out.append('    newobj instance void [mscorlib]System.Threading.Tasks.ParallelOptions::.ctor()')
+        out.append('    dup')
+        ctx.compile_expr(args[2], scope, out, 'i32', ctx)
+        out.append('    callvirt instance void [mscorlib]System.Threading.Tasks.ParallelOptions::set_MaxDegreeOfParallelism(int32)')
     out.append('    ldnull')
     out.append('    ldftn void ' + ctx.class_name + '::' + fn_name + '(int32)')
     out.append('    newobj instance void class [mscorlib]System.Action`1<int32>::.ctor(object, native int)')
-    out.append('    call valuetype [mscorlib]System.Threading.Tasks.ParallelLoopResult [mscorlib]System.Threading.Tasks.Parallel::For(int32, int32, class [mscorlib]System.Action`1<int32>)')
+    if len(args) == 3:
+        out.append('    call valuetype [mscorlib]System.Threading.Tasks.ParallelLoopResult [mscorlib]System.Threading.Tasks.Parallel::For(int32, int32, class [mscorlib]System.Threading.Tasks.ParallelOptions, class [mscorlib]System.Action`1<int32>)')
+    else:
+        out.append('    call valuetype [mscorlib]System.Threading.Tasks.ParallelLoopResult [mscorlib]System.Threading.Tasks.Parallel::For(int32, int32, class [mscorlib]System.Action`1<int32>)')
     out.append('    pop')
     out.append('    ldc.i4.0')
 

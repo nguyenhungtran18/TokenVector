@@ -51,7 +51,7 @@ def reset_nid():
 
 
 IL_SCALAR: "dict[str, str]" = {'f32': 'float32', 'f64': 'float64', 'i32': 'int32', 'i64': 'int64', 'str': 'string', 'object': 'object',
-             'bool': 'bool',
+             'bool': 'bool', 'u8': 'unsigned int8',
              # 'thread' (sua 2026-08-10, xem docs/BUGS_TODO.md muc G): 1
              # bien 'thread' co the giu Task<T> VOI T KHAC NHAU trong CUNG
              # 1 ham (vd worker tra i64 va worker tra str) - CIL doi hoi
@@ -67,10 +67,10 @@ IL_SCALAR: "dict[str, str]" = {'f32': 'float32', 'f64': 'float64', 'i32': 'int32
              # il_features/regex_match.py.
              'match': 'class [System]System.Text.RegularExpressions.Match'}
 IL_NEWARR_ELEM: "dict[str, str]" = {'f32': '[mscorlib]System.Single', 'f64': '[mscorlib]System.Double',
-                  'i32': '[mscorlib]System.Int32', 'i64': '[mscorlib]System.Int64'}
-IL_LDELEM: "dict[str, str]" = {'f32': 'ldelem.r4', 'f64': 'ldelem.r8', 'i32': 'ldelem.i4', 'i64': 'ldelem.i8'}
-IL_STELEM: "dict[str, str]" = {'f32': 'stelem.r4', 'f64': 'stelem.r8', 'i32': 'stelem.i4', 'i64': 'stelem.i8'}
-IL_LDC_OP: "dict[str, str]" = {'f32': 'ldc.r4', 'f64': 'ldc.r8', 'i32': 'ldc.i4', 'i64': 'ldc.i8'}
+                  'i32': '[mscorlib]System.Int32', 'u8': '[mscorlib]System.Byte', 'i64': '[mscorlib]System.Int64'}
+IL_LDELEM: "dict[str, str]" = {'f32': 'ldelem.r4', 'f64': 'ldelem.r8', 'i32': 'ldelem.i4', 'u8': 'ldelem.u1', 'i64': 'ldelem.i8'}
+IL_STELEM: "dict[str, str]" = {'f32': 'stelem.r4', 'f64': 'stelem.r8', 'i32': 'stelem.i4', 'u8': 'stelem.i1', 'i64': 'stelem.i8'}
+IL_LDC_OP: "dict[str, str]" = {'f32': 'ldc.r4', 'f64': 'ldc.r8', 'i32': 'ldc.i4', 'u8': 'ldc.i4', 'i64': 'ldc.i8'}
 
 # Thu hep CO KIEM TRA ve int32, CHI dung o vi tri CHI SO (2026-08-05).
 # dtype -> chuoi IL day du cua lenh chuyen. il_features/*.py tu dang ky

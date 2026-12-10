@@ -22,10 +22,12 @@ mot file doc lap voi ten lich su.
 """
 
 from il_core import IL_SCALAR
+from tkv_types import TypeAnn
 from il_dispatch import register_expr_builtin
 from expr_row import ea_str, ekind, la_node
 
 __tkv_import__ = "il_dispatch"
+
 
 # Class ref TRAN (khong 'valuetype' o truoc) - dung sau '::' trong 1 loi
 # goi static/instance method, giong COMPLEX_CLASS cua complex_type.tkv.
@@ -70,6 +72,25 @@ def _vb_addr(p_node: "TkvNode", ofs_node: "TkvNode", lane_byte_off: "i32", scope
 # khong phai loi sua duoc o file nay. Muon SIMD that can kieu vector khac
 # (xem docs/PLAN.md muc SIMD) - het.
 _VEC4_BINOPS: "dict[str,str]" = {'+': 'op_Addition', '-': 'op_Subtraction', '*': 'op_Multiply', '/': 'op_Division'}
+
+
+def _push_v4_minmax(args: "list[TkvNode]", scope: "Scope", out: "list[str]",
+                    dtype: "str", ctx: "Ctx", opname: "str"):
+    if len(args) != 2:
+        raise SyntaxError("il_codegen: v4_" + opname.lower() + "(a, b) can 2 tham so")
+    ctx.compile_expr(args[0], scope, out, 'f32x4', ctx)
+    ctx.compile_expr(args[1], scope, out, 'f32x4', ctx)
+    out.append('    call valuetype [System.Numerics]System.Numerics.Vector4 '
+               '[System.Numerics]System.Numerics.Vector4::' + opname +
+               '(valuetype [System.Numerics]System.Numerics.Vector4, valuetype [System.Numerics]System.Numerics.Vector4)')
+
+
+def push_v4_max(args: "list[TkvNode]", scope: "Scope", out: "list[str]", dtype: "str", ctx: "Ctx"):
+    _push_v4_minmax(args, scope, out, dtype, ctx, 'Max')
+
+
+def push_v4_min(args: "list[TkvNode]", scope: "Scope", out: "list[str]", dtype: "str", ctx: "Ctx"):
+    _push_v4_minmax(args, scope, out, dtype, ctx, 'Min')
 
 # 4 LANE. KHONG PHAI property!
 #
@@ -670,6 +691,705 @@ def push_v_dstore(args: "list[TkvNode]", scope: "Scope", out: "list[str]", dtype
     out.append('    ldc.i4 0')
 
 
+# ---------------------------------------------------------------------------
+# 2026-11-29: Vector<float> (System.Numerics, JIT -> AVX2/SSE) on native f32
+# buffers. Correct ILASM call syntax requires the `valuetype` prefix on BOTH
+# the return type AND the declaring type before `::`.
+# v_op8(pa, offa, pb, offb, po, offo) -> i32
+# v_fill8(p, off, value) -> i32 : broadcast one f64 into 8 f32 lanes.
+# ---------------------------------------------------------------------------
+_VF32 = 'valuetype [System.Numerics.Vectors]System.Numerics.Vector`1<float32>'
+
+
+def _new_v8_local(ctx: "Ctx") -> "str":
+    """CLR/JIT ghi SAI gia tri khi `stobj Vector<T>` nhan value TRUC TIEP tu
+    newobj/call (da reproduce bang IL tay). Cap phat 1 local f32v trong ham
+    dang dich de chua value truoc khi stobj. Khong them vao scratch_locals
+    cua COMPILER (self-host se phai load Vector<T> tu assembly 4.0.0.0)."""
+    idx = len(ctx.locals_decl)
+    name = '__v8tmp' + str(idx)
+    ctx.locals_decl.append((name, TypeAnn('f32v', None)))
+    return name
+# 2026-11-30: MemberRef signatures on Vector<T> must use the OPEN generic
+# placeholder !0 (Roslyn form). The DECLARING type stays closed Vector<float32>.
+_VF32_OPEN = 'valuetype [System.Numerics.Vectors]System.Numerics.Vector`1<!0>'
+# Static generic methods Vector.Max<T>/Min<T> use the METHOD generic
+# placeholder !!0 in their MemberRef signature (verified by hand-written IL).
+_VF32_MG = 'valuetype [System.Numerics.Vectors]System.Numerics.Vector`1<!!0>'
+
+
+def _push_v8_bin(args: "list[TkvNode]", opname: "str", scope: "Scope",
+                 out: "list[str]", ctx: "Ctx"):
+    if len(args) != 6:
+        raise SyntaxError("il_codegen: " + opname + "8(pa,offa,pb,offb,po,offo) can 6 tham so")
+    _vb_addr(args[0], args[1], 0, scope, out, ctx)
+    out.append('    ldobj ' + _VF32)
+    _vb_addr(args[2], args[3], 0, scope, out, ctx)
+    out.append('    ldobj ' + _VF32)
+    if opname == 'Max' or opname == 'Min':
+        # Vector.Max/Min are static generic methods on the NON-generic
+        # System.Numerics.Vector class, not on Vector<T>.
+        out.append('    call ' + _VF32_MG +
+                   ' class [System.Numerics.Vectors]System.Numerics.Vector::' +
+                   opname + '<float32>(' + _VF32_MG + ', ' + _VF32_MG + ')')
+    else:
+        # Operators are declared on the OPEN generic type Vector<T>, so their
+        # MemberRef signature MUST use the generic placeholder !0. Using the
+        # closed Vector<float> here assembles fine but CLR throws
+        # MissingMethodException (verified with Mono.Cecil against the C# DLL).
+        out.append('    call ' + _VF32_OPEN + ' ' + _VF32 + '::' + opname +
+                   '(' + _VF32_OPEN + ', ' + _VF32_OPEN + ')')
+    _tv = _new_v8_local(ctx)
+    out.append('    stloc ' + _tv)
+    _vb_addr(args[4], args[5], 0, scope, out, ctx)
+    out.append('    ldloc ' + _tv)
+    out.append('    stobj ' + _VF32)
+    out.append('    ldc.i4.0')
+
+
+# 2026-11-30: fused IoU of 8 candidate boxes in ONE vector expression.
+# 12 pointer/offset pairs (24 args):
+#   0 x1a  1 y1a  2 x2a  3 y2a  4 area_a
+#   5 cx1  6 cy1  7 cx2  8 cy2  9 carea  10 zero  11 output
+# All intermediates stay on the IL stack / in f32v locals: 11 ldobj + 1 stobj
+# per 8 boxes, instead of 22 (one memory round-trip per v_*8 call).
+def _push_viou8(args: "list[TkvNode]", scope: "Scope", out: "list[str]", ctx: "Ctx"):
+    if len(args) != 24:
+        raise SyntaxError("il_codegen: v_iou8 can 24 tham so")
+
+    def ld(pair: "i32"):
+        nonlocal args, scope, out, ctx
+        _vb_addr(args[2 * pair], args[2 * pair + 1], 0, scope, out, ctx)
+        out.append('    ldobj ' + _VF32)
+
+    def vmax():
+        nonlocal out
+        out.append('    call ' + _VF32_MG +
+                   ' class [System.Numerics.Vectors]System.Numerics.Vector::Max<float32>('
+                   + _VF32_MG + ', ' + _VF32_MG + ')')
+
+    def vmin():
+        nonlocal out
+        out.append('    call ' + _VF32_MG +
+                   ' class [System.Numerics.Vectors]System.Numerics.Vector::Min<float32>('
+                   + _VF32_MG + ', ' + _VF32_MG + ')')
+
+    def vop(name: "str"):
+        nonlocal out
+        out.append('    call ' + _VF32_OPEN + ' ' + _VF32 + '::' + name +
+                   '(' + _VF32_OPEN + ', ' + _VF32_OPEN + ')')
+
+    # w = max(0, min(x2a,cx2) - max(x1a,cx1))
+    ld(2)
+    ld(7)
+    vmin()
+    ld(0)
+    ld(5)
+    vmax()
+    vop('op_Subtraction')
+    ld(10)
+    vmax()
+    _t1 = _new_v8_local(ctx)
+    out.append('    stloc ' + _t1)
+
+    # h = max(0, min(y2a,cy2) - max(y1a,cy1))
+    ld(3)
+    ld(8)
+    vmin()
+    ld(1)
+    ld(6)
+    vmax()
+    vop('op_Subtraction')
+    ld(10)
+    vmax()
+    out.append('    ldloc ' + _t1)
+    vop('op_Multiply')          # inter = w * h
+    _t2 = _new_v8_local(ctx)
+    out.append('    stloc ' + _t2)
+
+    # union = area_a + carea - inter
+    ld(4)
+    ld(9)
+    vop('op_Addition')
+    out.append('    ldloc ' + _t2)
+    vop('op_Subtraction')
+    _t3 = _new_v8_local(ctx)
+    out.append('    stloc ' + _t3)
+
+    # iou = inter / union
+    out.append('    ldloc ' + _t2)
+    out.append('    ldloc ' + _t3)
+    vop('op_Division')
+    # JIT writes garbage when stobj receives a value straight from a call.
+    _t4 = _new_v8_local(ctx)
+    out.append('    stloc ' + _t4)
+    _vb_addr(args[22], args[23], 0, scope, out, ctx)
+    out.append('    ldloc ' + _t4)
+    out.append('    stobj ' + _VF32)
+    out.append('    ldc.i4.0')
+
+
+def push_viou8(args: "list[TkvNode]", scope: "Scope", out: "list[str]", dtype: "str", ctx: "Ctx"):
+    _push_viou8(args, scope, out, ctx)
+
+
+# 2026-11-30: fused NMS step for 8 boxes. Computes IoU with Vector<float>
+# and writes suppression flags as bytes, all in emitted IL. Removes the
+# per-lane TokenVector loop (get_Item + Marshal.Read* calls) entirely.
+# 12 pointer/offset pairs (24 args) + threshold expression:
+#   0 x1a 1 y1a 2 x2a 3 y2a 4 area_a 5 cx1 6 cy1 7 cx2 8 cy2 9 carea
+#   10 zero 11 supp_output(byte per candidate, already offset to j)
+#   args[24] = IoU threshold (f64)
+def _push_vnms8(args: "list[TkvNode]", scope: "Scope", out: "list[str]", ctx: "Ctx"):
+    if len(args) != 25:
+        raise SyntaxError("il_codegen: v_nms8 can 25 tham so")
+
+    def ld(pair: "i32"):
+        nonlocal args, scope, out, ctx
+        _vb_addr(args[2 * pair], args[2 * pair + 1], 0, scope, out, ctx)
+        out.append('    ldobj ' + _VF32)
+
+    def vmax():
+        nonlocal out
+        out.append('    call ' + _VF32_MG +
+                   ' class [System.Numerics.Vectors]System.Numerics.Vector::Max<float32>('
+                   + _VF32_MG + ', ' + _VF32_MG + ')')
+
+    def vmin():
+        nonlocal out
+        out.append('    call ' + _VF32_MG +
+                   ' class [System.Numerics.Vectors]System.Numerics.Vector::Min<float32>('
+                   + _VF32_MG + ', ' + _VF32_MG + ')')
+
+    def vop(name: "str"):
+        nonlocal out
+        out.append('    call ' + _VF32_OPEN + ' ' + _VF32 + '::' + name +
+                   '(' + _VF32_OPEN + ', ' + _VF32_OPEN + ')')
+
+    # w = max(0, min(x2a,cx2) - max(x1a,cx1))
+    ld(2)
+    ld(7)
+    vmin()
+    ld(0)
+    ld(5)
+    vmax()
+    vop('op_Subtraction')
+    ld(10)
+    vmax()
+    _w = _new_v8_local(ctx)
+    out.append('    stloc ' + _w)
+
+    # h = max(0, min(y2a,cy2) - max(y1a,cy1))
+    ld(3)
+    ld(8)
+    vmin()
+    ld(1)
+    ld(6)
+    vmax()
+    vop('op_Subtraction')
+    ld(10)
+    vmax()
+    out.append('    ldloc ' + _w)
+    vop('op_Multiply')
+    _inter = _new_v8_local(ctx)
+    out.append('    stloc ' + _inter)
+
+    # union = area_a + carea - inter ; iou = inter / union
+    ld(4)
+    ld(9)
+    vop('op_Addition')
+    out.append('    ldloc ' + _inter)
+    vop('op_Subtraction')
+    _union = _new_v8_local(ctx)
+    out.append('    stloc ' + _union)
+    out.append('    ldloc ' + _inter)
+    out.append('    ldloc ' + _union)
+    vop('op_Division')
+    _iou = _new_v8_local(ctx)
+    out.append('    stloc ' + _iou)
+
+    # threshold as float32 scalar
+    ctx.compile_expr(args[24], scope, out, 'f64', ctx)
+    out.append('    conv.r4')
+    _tn = len(ctx.locals_decl)
+    _thr = '__nmsthr' + str(_tn)
+    ctx.locals_decl.append((_thr, TypeAnn('f32', None)))
+    out.append('    stloc ' + _thr)
+    _flag = len(ctx.locals_decl)
+    ctx.locals_decl.append(('__nmsflag' + str(_flag), TypeAnn('i32', None)))
+
+    lane = 0
+    while lane < 8:
+        out.append('    ldloca ' + _iou)
+        out.append('    ldc.i4.' + str(lane))
+        out.append('    call instance !0 valuetype [System.Numerics.Vectors]System.Numerics.Vector`1<float32>::get_Item(int32)')
+        out.append('    ldloc ' + _thr)
+        out.append('    clt')
+        out.append('    ldc.i4.0')
+        out.append('    ceq')
+        out.append('    stloc __nmsflag' + str(_flag))
+        _vb_addr(args[22], args[23], lane, scope, out, ctx)
+        out.append('    dup')
+        out.append('    ldind.u1')
+        out.append('    ldloc __nmsflag' + str(_flag))
+        out.append('    add')
+        out.append('    stind.i1')
+        lane = lane + 1
+    out.append('    ldc.i4.0')
+
+
+def push_vnms8(args: "list[TkvNode]", scope: "Scope", out: "list[str]", dtype: "str", ctx: "Ctx"):
+    _push_vnms8(args, scope, out, ctx)
+
+
+# 2026-11-30: fused BMP bilinear decode for 8 consecutive output pixels.
+# The whole per-pixel loop is emitted IL (not interpreted TokenVector):
+#   v_bmp_bilin8(p, base0, base1, ox0, ox1, ax, ay0, ay1, chan, dst)
+# p/base0/base1/ox0/ox1/ax/dst are native pointers (i64). ox0/ox1 are i32
+# byte offsets, ax is f32, dst receives 8 f32 channel values.
+# 2026-11-30: fused BMP bilinear decode for 8 output pixels, whole loop in
+# emitted IL. v_bilin8(p, off0, off1, ox0, ox1, ax, ay0, ay1, chan, dst, xoff)
+def _push_bilin8(args: "list[TkvNode]", scope: "Scope", out: "list[str]", ctx: "Ctx"):
+    if len(args) != 15:
+        raise SyntaxError("il_codegen: v_bilin8 can 15 tham so")
+    b = len(ctx.locals_decl)
+    names = {}
+    for key in ['p', 'ox0', 'ox1', 'ax']:
+        names[key] = '__v8b_' + key + str(b)
+        ctx.locals_decl.append((names[key], TypeAnn('i64', None)))
+        b = b + 1
+    names['dst'] = '__v8btgt' + str(b)
+    ctx.locals_decl.append((names['dst'], TypeAnn('ImageBuffer', 'record')))
+    b = b + 1
+    for key in ['o0', 'o1', 'off0', 'off1', 'chan', 'xoff', 'i', 'voff', 'baseidx']:
+        names[key] = '__v8b_' + key + str(b)
+        ctx.locals_decl.append((names[key], TypeAnn('i32', None)))
+        b = b + 1
+    for key in ['ay0', 'ay1', 'a', 'w0', 'w1', 'w2', 'w3', 'bv', 'pv', 'acc', 'inv255', 'mean', 'invstd']:
+        names[key] = '__v8b_' + key + str(b)
+        ctx.locals_decl.append((names[key], TypeAnn('f32', None)))
+        b = b + 1
+
+    # compile in a fixed order; all locals declared first
+    ctx.compile_expr(args[0], scope, out, 'i64', ctx)
+    out.append('    stloc ' + names['p'])
+    ctx.compile_expr(args[1], scope, out, 'i32', ctx)
+    out.append('    stloc ' + names['off0'])
+    ctx.compile_expr(args[2], scope, out, 'i32', ctx)
+    out.append('    stloc ' + names['off1'])
+    ctx.compile_expr(args[3], scope, out, 'i64', ctx)
+    out.append('    stloc ' + names['ox0'])
+    ctx.compile_expr(args[4], scope, out, 'i64', ctx)
+    out.append('    stloc ' + names['ox1'])
+    ctx.compile_expr(args[5], scope, out, 'i64', ctx)
+    out.append('    stloc ' + names['ax'])
+    ctx.compile_expr(args[6], scope, out, 'f64', ctx)
+    out.append('    conv.r4')
+    out.append('    stloc ' + names['ay0'])
+    ctx.compile_expr(args[7], scope, out, 'f64', ctx)
+    out.append('    conv.r4')
+    out.append('    stloc ' + names['ay1'])
+    ctx.compile_expr(args[8], scope, out, 'i32', ctx)
+    out.append('    stloc ' + names['chan'])
+    ctx.compile_expr(args[9], scope, out, 'ImageBuffer', ctx)
+    out.append('    stloc ' + names['dst'])
+    ctx.compile_expr(args[10], scope, out, 'i32', ctx)
+    out.append('    stloc ' + names['xoff'])
+    ctx.compile_expr(args[11], scope, out, 'i32', ctx)
+    out.append('    stloc ' + names['baseidx'])
+    ctx.compile_expr(args[12], scope, out, 'f64', ctx)
+    out.append('    conv.r4')
+    out.append('    stloc ' + names['inv255'])
+    ctx.compile_expr(args[13], scope, out, 'f64', ctx)
+    out.append('    conv.r4')
+    out.append('    stloc ' + names['mean'])
+    ctx.compile_expr(args[14], scope, out, 'f64', ctx)
+    out.append('    conv.r4')
+    out.append('    stloc ' + names['invstd'])
+
+    out.append('    ldc.i4.0')
+    out.append('    stloc ' + names['i'])
+    ctx.label_counter[0] += 1
+    _lab = ctx.label_counter[0]
+    _top = '__v8bL' + str(_lab) + '_top'
+    _end = '__v8bL' + str(_lab) + '_end'
+    out.append('  ' + _top + ':')
+    out.append('    ldloc ' + names['i'])
+    out.append('    ldc.i4 16')
+    out.append('    bge ' + _end)
+    out.append('    ldloc ' + names['xoff'])
+    out.append('    ldloc ' + names['i'])
+    out.append('    add')
+    out.append('    ldc.i4.4')
+    out.append('    mul')
+    out.append('    stloc ' + names['voff'])
+    out.append('    ldloc ' + names['ox0'])
+    out.append('    ldloc ' + names['voff'])
+    out.append('    conv.i8')
+    out.append('    add')
+    out.append('    conv.i')
+    out.append('    ldind.i4')
+    out.append('    stloc ' + names['o0'])
+    out.append('    ldloc ' + names['ox1'])
+    out.append('    ldloc ' + names['voff'])
+    out.append('    conv.i8')
+    out.append('    add')
+    out.append('    conv.i')
+    out.append('    ldind.i4')
+    out.append('    stloc ' + names['o1'])
+    out.append('    ldloc ' + names['ax'])
+    out.append('    ldloc ' + names['voff'])
+    out.append('    conv.i8')
+    out.append('    add')
+    out.append('    conv.i')
+    out.append('    ldind.r4')
+    out.append('    stloc ' + names['a'])
+    out.append('    ldloc ' + names['ay0'])
+    out.append('    ldc.r4 1.0')
+    out.append('    ldloc ' + names['a'])
+    out.append('    sub')
+    out.append('    mul')
+    out.append('    stloc ' + names['w0'])
+    out.append('    ldloc ' + names['ay0'])
+    out.append('    ldloc ' + names['a'])
+    out.append('    mul')
+    out.append('    stloc ' + names['w1'])
+    out.append('    ldloc ' + names['ay1'])
+    out.append('    ldc.r4 1.0')
+    out.append('    ldloc ' + names['a'])
+    out.append('    sub')
+    out.append('    mul')
+    out.append('    stloc ' + names['w2'])
+    out.append('    ldloc ' + names['ay1'])
+    out.append('    ldloc ' + names['a'])
+    out.append('    mul')
+    out.append('    stloc ' + names['w3'])
+
+    out.append('    ldc.r4 0.0')
+    out.append('    stloc ' + names['acc'])
+    def emit_pick(ov: "str", offv: "str", wv: "str"):
+        nonlocal names, out
+        out.append('    ldloc ' + names['p'])
+        out.append('    ldloc ' + names[ov])
+        out.append('    ldloc ' + names[offv])
+        out.append('    add')
+        out.append('    ldloc ' + names['chan'])
+        out.append('    add')
+        out.append('    conv.i8')
+        out.append('    add')
+        out.append('    conv.i')
+        out.append('    ldind.u1')
+        out.append('    conv.r4')
+        out.append('    stloc ' + names['bv'])
+        out.append('    ldloc ' + names['bv'])
+        out.append('    ldloc ' + names[wv])
+        out.append('    mul')
+        out.append('    stloc ' + names['pv'])
+        out.append('    ldloc ' + names['acc'])
+        out.append('    ldloc ' + names['pv'])
+        out.append('    add')
+        out.append('    stloc ' + names['acc'])
+
+    emit_pick('o0', 'off0', 'w0')
+    emit_pick('o1', 'off0', 'w1')
+    emit_pick('o0', 'off1', 'w2')
+    emit_pick('o1', 'off1', 'w3')
+    out.append('    ldloc ' + names['dst'])
+    out.append('    ldfld class [mscorlib]System.Collections.Generic.List`1<float64> ImageBuffer::data')
+    out.append('    ldloc ' + names['baseidx'])
+    out.append('    ldloc ' + names['xoff'])
+    out.append('    ldloc ' + names['i'])
+    out.append('    add')
+    out.append('    add')
+    out.append('    ldloc ' + names['acc'])
+    out.append('    ldloc ' + names['inv255'])
+    out.append('    mul')
+    out.append('    ldloc ' + names['mean'])
+    out.append('    sub')
+    out.append('    ldloc ' + names['invstd'])
+    out.append('    mul')
+    out.append('    conv.r8')
+    out.append('    callvirt instance void class [mscorlib]System.Collections.Generic.List`1<float64>::set_Item(int32, !0)')
+    out.append('    ldloc ' + names['i'])
+    out.append('    ldc.i4.1')
+    out.append('    add')
+    out.append('    stloc ' + names['i'])
+    out.append('    br ' + _top)
+    out.append('  ' + _end + ':')
+    out.append('    ldc.i4.0')
+
+
+# 2026-11-30: like v_bilin8 but decodes all three BMP channels in one IL
+# loop (one loop overhead per 8 pixels instead of three).
+# 2026-11-30: like v_bilin8 but decodes all three BMP channels in one IL
+# loop (one loop overhead per 8 pixels instead of three).
+def _push_bilin8_rgb(args: "list[TkvNode]", scope: "Scope", out: "list[str]", ctx: "Ctx"):
+    if len(args) != 19:
+        raise SyntaxError("il_codegen: v_bilin8_rgb can 19 tham so")
+    b = len(ctx.locals_decl)
+    names = {}
+    for key in ['p', 'ox0', 'ox1', 'ax']:
+        names[key] = '__v8r_' + key + str(b)
+        ctx.locals_decl.append((names[key], TypeAnn('i64', None)))
+        b = b + 1
+    names['tgt'] = '__v8rtgt' + str(b)
+    ctx.locals_decl.append((names['tgt'], TypeAnn('i64', None)))
+    b = b + 1
+    for key in ['o0', 'o1', 'off0', 'off1', 'xoff', 'i', 'voff', 'row', 'ps', 'plane2']:
+        names[key] = '__v8r_' + key + str(b)
+        ctx.locals_decl.append((names[key], TypeAnn('i32', None)))
+        b = b + 1
+    for key in ['ay0', 'ay1', 'a', 'w0', 'w1', 'w2', 'w3', 'bv', 'pv', 'acc',
+                'inv255', 'm0', 'm1', 'm2', 's0', 's1', 's2']:
+        names[key] = '__v8r_' + key + str(b)
+        ctx.locals_decl.append((names[key], TypeAnn('f32', None)))
+        b = b + 1
+
+    ctx.compile_expr(args[0], scope, out, 'i64', ctx)
+    out.append('    stloc ' + names['p'])
+    ctx.compile_expr(args[1], scope, out, 'i32', ctx)
+    out.append('    stloc ' + names['off0'])
+    ctx.compile_expr(args[2], scope, out, 'i32', ctx)
+    out.append('    stloc ' + names['off1'])
+    ctx.compile_expr(args[3], scope, out, 'i64', ctx)
+    out.append('    stloc ' + names['ox0'])
+    ctx.compile_expr(args[4], scope, out, 'i64', ctx)
+    out.append('    stloc ' + names['ox1'])
+    ctx.compile_expr(args[5], scope, out, 'i64', ctx)
+    out.append('    stloc ' + names['ax'])
+    ctx.compile_expr(args[6], scope, out, 'f64', ctx)
+    out.append('    conv.r4')
+    out.append('    stloc ' + names['ay0'])
+    ctx.compile_expr(args[7], scope, out, 'f64', ctx)
+    out.append('    conv.r4')
+    out.append('    stloc ' + names['ay1'])
+    ctx.compile_expr(args[8], scope, out, 'i64', ctx)
+    out.append('    stloc ' + names['tgt'])
+    ctx.compile_expr(args[9], scope, out, 'i32', ctx)
+    out.append('    stloc ' + names['xoff'])
+    ctx.compile_expr(args[10], scope, out, 'i32', ctx)
+    out.append('    stloc ' + names['row'])
+    ctx.compile_expr(args[11], scope, out, 'i32', ctx)
+    out.append('    stloc ' + names['ps'])
+    out.append('    ldloc ' + names['ps'])
+    out.append('    ldc.i4.2')
+    out.append('    mul')
+    out.append('    stloc ' + names['plane2'])
+    ctx.compile_expr(args[12], scope, out, 'f64', ctx)
+    out.append('    conv.r4')
+    out.append('    stloc ' + names['inv255'])
+    ctx.compile_expr(args[13], scope, out, 'f64', ctx)
+    out.append('    conv.r4')
+    out.append('    stloc ' + names['m0'])
+    ctx.compile_expr(args[14], scope, out, 'f64', ctx)
+    out.append('    conv.r4')
+    out.append('    stloc ' + names['m1'])
+    ctx.compile_expr(args[15], scope, out, 'f64', ctx)
+    out.append('    conv.r4')
+    out.append('    stloc ' + names['m2'])
+    ctx.compile_expr(args[16], scope, out, 'f64', ctx)
+    out.append('    conv.r4')
+    out.append('    stloc ' + names['s0'])
+    ctx.compile_expr(args[17], scope, out, 'f64', ctx)
+    out.append('    conv.r4')
+    out.append('    stloc ' + names['s1'])
+    ctx.compile_expr(args[18], scope, out, 'f64', ctx)
+    out.append('    conv.r4')
+    out.append('    stloc ' + names['s2'])
+
+    out.append('    ldc.i4.0')
+    out.append('    stloc ' + names['i'])
+    ctx.label_counter[0] += 1
+    lab = ctx.label_counter[0]
+    top = '__v8rL' + str(lab) + '_top'
+    end = '__v8rL' + str(lab) + '_end'
+    out.append('  ' + top + ':')
+    out.append('    ldloc ' + names['i'])
+    out.append('    ldc.i4 16')
+    out.append('    bge ' + end)
+    out.append('    ldloc ' + names['xoff'])
+    out.append('    ldloc ' + names['i'])
+    out.append('    add')
+    out.append('    ldc.i4.4')
+    out.append('    mul')
+    out.append('    stloc ' + names['voff'])
+    out.append('    ldloc ' + names['ox0'])
+    out.append('    ldloc ' + names['voff'])
+    out.append('    conv.i8')
+    out.append('    add')
+    out.append('    conv.i')
+    out.append('    ldind.i4')
+    out.append('    stloc ' + names['o0'])
+    out.append('    ldloc ' + names['ox1'])
+    out.append('    ldloc ' + names['voff'])
+    out.append('    conv.i8')
+    out.append('    add')
+    out.append('    conv.i')
+    out.append('    ldind.i4')
+    out.append('    stloc ' + names['o1'])
+    out.append('    ldloc ' + names['ax'])
+    out.append('    ldloc ' + names['voff'])
+    out.append('    conv.i8')
+    out.append('    add')
+    out.append('    conv.i')
+    out.append('    ldind.r4')
+    out.append('    stloc ' + names['a'])
+    out.append('    ldloc ' + names['ay0'])
+    out.append('    ldc.r4 1.0')
+    out.append('    ldloc ' + names['a'])
+    out.append('    sub')
+    out.append('    mul')
+    out.append('    stloc ' + names['w0'])
+    out.append('    ldloc ' + names['ay0'])
+    out.append('    ldloc ' + names['a'])
+    out.append('    mul')
+    out.append('    stloc ' + names['w1'])
+    out.append('    ldloc ' + names['ay1'])
+    out.append('    ldc.r4 1.0')
+    out.append('    ldloc ' + names['a'])
+    out.append('    sub')
+    out.append('    mul')
+    out.append('    stloc ' + names['w2'])
+    out.append('    ldloc ' + names['ay1'])
+    out.append('    ldloc ' + names['a'])
+    out.append('    mul')
+    out.append('    stloc ' + names['w3'])
+
+    def emit_pick_rgb(ov: "str", offv: "str", wv: "str", chanoff: "i32"):
+        nonlocal names, out
+        out.append('    ldloc ' + names['p'])
+        out.append('    ldloc ' + names[ov])
+        out.append('    ldloc ' + names[offv])
+        out.append('    add')
+        out.append('    conv.i8')
+        out.append('    add')
+        out.append('    conv.i')
+        out.append('    ldind.i4')
+        if chanoff == 1:
+            out.append('    ldc.i4.8')
+            out.append('    shr')
+        if chanoff == 2:
+            out.append('    ldc.i4 16')
+            out.append('    shr')
+        out.append('    ldc.i4 255')
+        out.append('    and')
+        out.append('    conv.r4')
+        out.append('    stloc ' + names['bv'])
+        out.append('    ldloc ' + names['bv'])
+        out.append('    ldloc ' + names[wv])
+        out.append('    mul')
+        out.append('    stloc ' + names['pv'])
+        out.append('    ldloc ' + names['acc'])
+        out.append('    ldloc ' + names['pv'])
+        out.append('    add')
+        out.append('    stloc ' + names['acc'])
+
+    def emit_store(plane_expr: "str", mean_nm: "str", scale_nm: "str"):
+        nonlocal names, out
+        out.append('    ldloc ' + names['tgt'])
+        out.append(plane_expr)
+        out.append('    ldloc ' + names['row'])
+        out.append('    ldloc ' + names['xoff'])
+        out.append('    ldloc ' + names['i'])
+        out.append('    add')
+        out.append('    add')
+        out.append('    add')
+        out.append('    conv.i8')
+        out.append('    ldc.i8 8')
+        out.append('    mul')
+        out.append('    add')
+        out.append('    conv.i')
+        out.append('    ldloc ' + names['acc'])
+        out.append('    ldloc ' + names['inv255'])
+        out.append('    mul')
+        out.append('    ldloc ' + names[mean_nm])
+        out.append('    sub')
+        out.append('    ldloc ' + names[scale_nm])
+        out.append('    mul')
+        out.append('    conv.r8')
+        out.append('    stind.r8')
+
+    # channel 2 (R)
+    out.append('    ldc.r4 0.0')
+    out.append('    stloc ' + names['acc'])
+    emit_pick_rgb('o0', 'off0', 'w0', 2)
+    emit_pick_rgb('o1', 'off0', 'w1', 2)
+    emit_pick_rgb('o0', 'off1', 'w2', 2)
+    emit_pick_rgb('o1', 'off1', 'w3', 2)
+    emit_store('    ldc.i4.0', 'm0', 's0')
+    # channel 1 (G)
+    out.append('    ldc.r4 0.0')
+    out.append('    stloc ' + names['acc'])
+    emit_pick_rgb('o0', 'off0', 'w0', 1)
+    emit_pick_rgb('o1', 'off0', 'w1', 1)
+    emit_pick_rgb('o0', 'off1', 'w2', 1)
+    emit_pick_rgb('o1', 'off1', 'w3', 1)
+    emit_store('    ldloc ' + names['ps'], 'm1', 's1')
+    # channel 0 (B)
+    out.append('    ldc.r4 0.0')
+    out.append('    stloc ' + names['acc'])
+    emit_pick_rgb('o0', 'off0', 'w0', 0)
+    emit_pick_rgb('o1', 'off0', 'w1', 0)
+    emit_pick_rgb('o0', 'off1', 'w2', 0)
+    emit_pick_rgb('o1', 'off1', 'w3', 0)
+    emit_store('    ldloc ' + names['plane2'], 'm2', 's2')
+
+    out.append('    ldloc ' + names['i'])
+    out.append('    ldc.i4.1')
+    out.append('    add')
+    out.append('    stloc ' + names['i'])
+    out.append('    br ' + top)
+    out.append('  ' + end + ':')
+    out.append('    ldc.i4.0')
+
+
+def push_bilin8_rgb(args: "list[TkvNode]", scope: "Scope", out: "list[str]", dtype: "str", ctx: "Ctx"):
+    _push_bilin8_rgb(args, scope, out, ctx)
+
+
+def push_bilin8(args: "list[TkvNode]", scope: "Scope", out: "list[str]", dtype: "str", ctx: "Ctx"):
+    _push_bilin8(args, scope, out, ctx)
+
+
+def push_v8_add(args: "list[TkvNode]", scope: "Scope", out: "list[str]", dtype: "str", ctx: "Ctx"):
+    _push_v8_bin(args, 'op_Addition', scope, out, ctx)
+
+
+def push_v8_sub(args: "list[TkvNode]", scope: "Scope", out: "list[str]", dtype: "str", ctx: "Ctx"):
+    _push_v8_bin(args, 'op_Subtraction', scope, out, ctx)
+
+
+def push_v8_mul(args: "list[TkvNode]", scope: "Scope", out: "list[str]", dtype: "str", ctx: "Ctx"):
+    _push_v8_bin(args, 'op_Multiply', scope, out, ctx)
+
+
+def push_v8_div(args: "list[TkvNode]", scope: "Scope", out: "list[str]", dtype: "str", ctx: "Ctx"):
+    _push_v8_bin(args, 'op_Division', scope, out, ctx)
+
+
+def push_v8_max(args: "list[TkvNode]", scope: "Scope", out: "list[str]", dtype: "str", ctx: "Ctx"):
+    _push_v8_bin(args, 'Max', scope, out, ctx)
+
+
+def push_v8_min(args: "list[TkvNode]", scope: "Scope", out: "list[str]", dtype: "str", ctx: "Ctx"):
+    _push_v8_bin(args, 'Min', scope, out, ctx)
+
+
+def push_v8_fill(args: "list[TkvNode]", scope: "Scope", out: "list[str]",
+                 dtype: "str", ctx: "Ctx"):
+    if len(args) != 3:
+        raise SyntaxError("il_codegen: v_fill8(p, off, value) can 3 tham so")
+    ctx.compile_expr(args[2], scope, out, 'f64', ctx)
+    out.append('    conv.r4')
+    out.append('    newobj instance void ' + _VF32 + '::.ctor(!0)')
+    _tv = _new_v8_local(ctx)
+    out.append('    stloc ' + _tv)
+    _vb_addr(args[0], args[1], 0, scope, out, ctx)
+    out.append('    ldloc ' + _tv)
+    out.append('    stobj ' + _VF32)
+    out.append('    ldc.i4.0')
+
+
 def bootstrap_vector4(reg: "Registry"):
     """Dang ky cua module nay - P6: KHONG chay luc import.
 
@@ -684,9 +1404,23 @@ def bootstrap_vector4(reg: "Registry"):
     register_expr_builtin(reg, 'v_load4a', push_v_load4a, 'f32x4')
     register_expr_builtin(reg, 'v_store4a', push_v_store4a, 'i32')
     register_expr_builtin(reg, 'v_hsum4', push_v_hsum4, 'f32')
+    register_expr_builtin(reg, 'v4_max', push_v4_max, 'f32x4')
+    register_expr_builtin(reg, 'v4_min', push_v4_min, 'f32x4')
     # #8 (2026-10-29): duong f64 - `v_dload` doc 4 float64, `v_dstore` ghi
     # 4 float64 (khong can Narrow vi dich DA la f64).
     register_expr_builtin(reg, 'v_dload', push_v_dload, 'f64x4')
     register_expr_builtin(reg, 'v_dstore', push_v_dstore, 'i32')
     # #8: doc 8 float truc tiep + Widen (khong scratch) - xem push_v_wload4a.
     register_expr_builtin(reg, 'v_wload4a', push_v_wload4a, 'f64x4')
+    # Vector<float> 8-lane AVX2/SSE intrinsics on native f32 buffers.
+    register_expr_builtin(reg, 'v_add8', push_v8_add, 'i32')
+    register_expr_builtin(reg, 'v_sub8', push_v8_sub, 'i32')
+    register_expr_builtin(reg, 'v_mul8', push_v8_mul, 'i32')
+    register_expr_builtin(reg, 'v_div8', push_v8_div, 'i32')
+    register_expr_builtin(reg, 'v_max8', push_v8_max, 'i32')
+    register_expr_builtin(reg, 'v_min8', push_v8_min, 'i32')
+    register_expr_builtin(reg, 'v_fill8', push_v8_fill, 'i32')
+    register_expr_builtin(reg, 'v_iou8', push_viou8, 'i32')
+    register_expr_builtin(reg, 'v_bilin8', push_bilin8, 'i32')
+    register_expr_builtin(reg, 'v_bilin8_rgb', push_bilin8_rgb, 'i32')
+    register_expr_builtin(reg, 'v_nms8', push_vnms8, 'i32')

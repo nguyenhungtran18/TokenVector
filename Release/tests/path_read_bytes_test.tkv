@@ -1,0 +1,30 @@
+# -*- coding: utf-8 -*-
+# Khoa builtin binary I/O `path_read_bytes` (2026-11-29):
+#   x = path_read_bytes(p) -> list[i32] cac byte 0..255 cua file.
+# Tu tao file trong %TEMP% de khong phu thuoc CWD khi gate chay exe o thu muc con.
+__tkv_import__ = ["tkv_test_lib"]
+
+
+def run() -> "i32":
+    total = 0
+    tested = 0
+    p = path_join(os_getenv("TEMP"), "tkv_path_read_bytes_test.txt")
+    path_write_text(p, "ABC")
+
+    data = path_read_bytes(p)
+    tested = tested + 1
+    total = total + check("read_bytes_len", str(len(data)), "3")
+    tested = tested + 1
+    total = total + check("read_bytes_first", str(data[0]), "65")
+    tested = tested + 1
+    total = total + check("read_bytes_second", str(data[1]), "66")
+    tested = tested + 1
+    total = total + check("read_bytes_range", str(data[0] >= 0 and data[2] <= 255), "True")
+
+    # bytes-typed path (native List<uint8> via IEnumerable ctor).
+    raw = path_read_bytes_b(p)
+    tested = tested + 1
+    total = total + check("read_bytes_b_len", str(len(raw)), "3")
+    tested = tested + 1
+    total = total + check("read_bytes_b_first", str(raw[0]), "65")
+    return test_summary("path_read_bytes_test", total, tested)

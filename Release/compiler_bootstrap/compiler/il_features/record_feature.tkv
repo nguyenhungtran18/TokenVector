@@ -572,6 +572,53 @@ def compile_method_call(node: "TkvNode", scope: "Scope", out: "list[str]", dtype
     if obj_ta.shape_ten == 'file':
         _compile_file_method_call(node, scope, out, dtype, ctx)
         return
+    if obj_ta.dtype == 'object':
+        # 2026-12-10: method call on a scalar `object` global/local. The
+        # concrete extern class is recovered from the binding's extern
+        # declaration if present, else the unique extern class declaring
+        # this method name. Generation reuses the extern static-call path
+        # shape via _compile_extern_static_class_method_call by resolving
+        # the owner class name first.
+        _owner_cls = None
+        _bnd = scope.vars.get(obj_name) if hasattr(scope, 'vars') else None
+        if _bnd is not None and _bnd.ta is not None:
+            _owner_cls = _bnd.ta.dtype
+        # Binding of a scalar `object` carries dtype='object'; the concrete
+        # extern class is recovered from the assignment history recorded
+        # during first pass when available, else unique-candidate search.
+        _has_owner = False
+        for _ck in il_extern_dtype._EXTERN_CLASS_DEFS:
+            if _ck == _owner_cls:
+                _has_owner = True
+        if _owner_cls is None or not _has_owner:
+            _cands = []
+            for _cn in il_extern_dtype._EXTERN_CLASS_DEFS:
+                _okc = True
+                try:
+                    il_extern_dtype._extern_class_method_lookup(_cn, method_name)
+                except KeyError:
+                    _okc = False
+                except SyntaxError:
+                    _okc = False
+                if _okc:
+                    _cands.append(_cn)
+            if len(_cands) == 1:
+                _owner_cls = _cands[0]
+        if _owner_cls is not None:
+            _mk = None
+            for _kk in ctx.reg.expr_method_codegen:
+                if _kk == khoa_method(_owner_cls, method_name):
+                    _mk = ctx.reg.expr_method_codegen[_kk]
+            if _mk is not None:
+                _mk(node, scope, out, dtype, ctx)
+                return
+            _mk2 = None
+            for _kk in ctx.reg.expr_method_codegen:
+                if _kk == khoa_method('object', method_name):
+                    _mk2 = ctx.reg.expr_method_codegen[_kk]
+            if _mk2 is not None:
+                _mk2(node, scope, out, dtype, ctx)
+                return
     if obj_ta.shape_ten != 'record':
         raise SyntaxError(
             f"il_codegen: '.{method_name}(...)' chi dung duoc tren bien kieu record, string "

@@ -1,0 +1,101 @@
+# -*- coding: utf-8 -*-
+"""tkv_event_handler - generic compiler capability: bind WinForms EventHandler to a pure-.tkv function.
+
+This is a CAPABILITY (like __tkv_extern_*), not app detail. It emits:
+    ldnull
+    ldftn void TKVApp::<name>(class [mscorlib]System.Object, class [mscorlib]System.EventArgs)
+    newobj instance void [mscorlib]System.EventHandler::.ctor(object, native int)
+so a .tkv `def <name>(sender: "object", e: "EventArgs") -> "void":` can be wired to any Control.add_Click.
+"""
+from il_dispatch import register_expr_builtin
+from expr_row import ea_str
+
+def compile_bind_event(args: "list[i32]", scope: "Scope", out: "list[str]", dtype: "str", ctx: "Ctx"):
+    if len(args) < 1:
+        raise SyntaxError("tkv_event_handler: bind_event(method_name) needs 1 arg")
+    nm = ea_str(args[0])
+    nm = nm.replace('"', '')
+    out.append('    ldnull')
+    out.append("    ldftn void TKVApp::'" + nm + "'(class [mscorlib]System.Object, class [mscorlib]System.EventArgs)")
+    out.append('    newobj instance void [mscorlib]System.EventHandler::.ctor(object, native int)')
+
+
+def compile_ui_controls(args: "list[i32]", scope: "Scope", out: "list[str]", dtype: "str", ctx: "Ctx"):
+    ctx.compile_expr(args[0], scope, out, 'Control', ctx)
+    out.append('    callvirt instance class [System.Windows.Forms]System.Windows.Forms.Control/ControlCollection [System.Windows.Forms]System.Windows.Forms.Control::get_Controls()')
+
+def compile_ui_item(args: "list[i32]", scope: "Scope", out: "list[str]", dtype: "str", ctx: "Ctx"):
+    ctx.compile_expr(args[0], scope, out, 'ControlCollection', ctx)
+    ctx.compile_expr(args[1], scope, out, 'i32', ctx)
+    out.append('    callvirt instance class [System.Windows.Forms]System.Windows.Forms.Control [System.Windows.Forms]System.Windows.Forms.Control/ControlCollection::get_Item(int32)')
+
+
+def compile_ui_cast_pb(args: "list[i32]", scope: "Scope", out: "list[str]", dtype: "str", ctx: "Ctx"):
+    ctx.compile_expr(args[0], scope, out, 'Control', ctx)
+    out.append('    castclass class [System.Windows.Forms]System.Windows.Forms.PictureBox')
+    ctx.compile_expr(args[1], scope, out, 'str', ctx)
+    out.append('    callvirt instance void [System.Windows.Forms]System.Windows.Forms.PictureBox::Load(string)')
+    out.append('    ldc.i4.0')
+
+def compile_ui_size(args: "list[i32]", scope: "Scope", out: "list[str]", dtype: "str", ctx: "Ctx"):
+    ctx.compile_expr(args[0], scope, out, 'Control', ctx)
+    out.append('    castclass class [System.Windows.Forms]System.Windows.Forms.PictureBox')
+    ctx.compile_expr(args[1], scope, out, 'i32', ctx)
+    out.append('    callvirt instance void [System.Windows.Forms]System.Windows.Forms.PictureBox::set_SizeMode(valuetype [System.Windows.Forms]System.Windows.Forms.PictureBoxSizeMode)')
+    out.append('    ldc.i4.0')
+
+def compile_mem_w32(args: "list[i32]", scope: "Scope", out: "list[str]", dtype: "str", ctx: "Ctx"):
+    ctx.compile_expr(args[0], scope, out, 'i64', ctx)
+    ctx.compile_expr(args[1], scope, out, 'i32', ctx)
+    out.append('    conv.i4')
+    out.append('    add')
+    out.append('    conv.i')
+    ctx.compile_expr(args[2], scope, out, 'i32', ctx)
+    out.append('    stind.i4')
+    out.append('    ldc.i4.0')
+
+def compile_mem_r32(args: "list[i32]", scope: "Scope", out: "list[str]", dtype: "str", ctx: "Ctx"):
+    ctx.compile_expr(args[0], scope, out, 'i64', ctx)
+    ctx.compile_expr(args[1], scope, out, 'i32', ctx)
+    out.append('    conv.i4')
+    out.append('    add')
+    out.append('    conv.i')
+    out.append('    ldind.i4')
+
+def compile_ui_handle(args: "list[i32]", scope: "Scope", out: "list[str]", dtype: "str", ctx: "Ctx"):
+    ctx.compile_expr(args[0], scope, out, 'Control', ctx)
+    out.append('    callvirt instance native int [System.Windows.Forms]System.Windows.Forms.Control::get_Handle()')
+
+def compile_mem_r8(args: "list[i32]", scope: "Scope", out: "list[str]", dtype: "str", ctx: "Ctx"):
+    ctx.compile_expr(args[0], scope, out, 'i64', ctx)
+    ctx.compile_expr(args[1], scope, out, 'i32', ctx)
+    out.append('    conv.i4')
+    out.append('    add')
+    out.append('    conv.i')
+    out.append('    ldind.u1')
+def bootstrap_tkv_event_handler(reg: "Registry"):
+    register_expr_builtin(reg, 'bind_event', compile_bind_event, 'EventHandler')
+    register_expr_builtin(reg, 'ui_controls', compile_ui_controls, 'ControlCollection')
+    register_expr_builtin(reg, 'ui_item', compile_ui_item, 'Control')
+    register_expr_builtin(reg, 'ui_load', compile_ui_cast_pb, 'i32')
+    register_expr_builtin(reg, 'ui_size', compile_ui_size, 'i32')
+    register_expr_builtin(reg, 'mem_w32', compile_mem_w32, 'i32')
+    register_expr_builtin(reg, 'mem_r32', compile_mem_r32, 'i32')
+    register_expr_builtin(reg, 'mem_r8', compile_mem_r8, 'i32')
+    register_expr_builtin(reg, 'ui_handle', compile_ui_handle, 'i64')
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

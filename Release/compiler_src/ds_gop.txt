@@ -1,4 +1,4 @@
-﻿compiler_bootstrap\compiler\tkv_types.tkv
+compiler_bootstrap\compiler\tkv_types.tkv
 compiler_bootstrap\compiler\expr_layout.tkv
 compiler_bootstrap\compiler\il_features\call_star_args.tkv
 compiler_bootstrap\compiler\ast_row.tkv
@@ -125,6 +125,7 @@ compiler_bootstrap\compiler\il_features\tuple_type.tkv
 compiler_bootstrap\compiler\il_features\typecheck.tkv
 compiler_bootstrap\compiler\il_features\vector4_type.tkv
 compiler_bootstrap\compiler\il_features\nativebuf.tkv
+compiler_bootstrap\compiler\il_features\tkv_event_handler.tkv
 compiler_bootstrap\compiler\il_features\win32_gui_window.tkv
 compiler_bootstrap\compiler\il_codegen.tkv
 compiler_bootstrap\compiler\bootstrap_all.tkv

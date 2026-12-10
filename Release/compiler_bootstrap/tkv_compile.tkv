@@ -85,7 +85,8 @@ load_plugins()  # __tkv_cpython_only__
 from bootstrap_all import bootstrap_all  # noqa: E402
 from il_dispatch import new_registry  # noqa: E402
 import il_extern_dtype  # noqa: E402  (_EXTERN_CLASS_DEFS bi GAN LAI -> phai doc qua thuoc tinh)
-from il_extern_dtype import (_EXTERN_DTYPE_TO_IL, _EXTERN_ENUM_DTYPE_RE,  # noqa: E402
+from il_extern_dtype import (_EXTERN_DTYPE_TO_IL, _EXTERN_ENUM_DTYPE_RE,
+                             _EXTERN_STRUCT_DTYPE_RE,  # noqa: E402
                              _extern_il_type_text, _tokenvector_facing_dtype)
 from il_extern_dtype import EXTERN_VOID_BUILTIN_NAMES  # noqa: E402  (chi THEM, khong gan lai)
 from il_dispatch import khoa_method  # noqa: E402
@@ -1674,7 +1675,7 @@ def _extract_record_def(pool: "list[str]", class_nid: "i32", source_lines: "list
     HO TRO 1 base class DUY NHAT ('(object)'/khong ngoac van tuong duong
     "khong ke thua" nhu truoc) - base PHAI la 1 record DA khai bao TRUOC DO
     trong CUNG file (known_records: dict ten->fields DA parse xong, theo
-    THU TU xuat hien - giong quy uoc Python that: dÃ¹ng truoc khi dinh nghia
+    THU TU xuat hien - giong quy uoc Python that: d????ng truoc khi dinh nghia
     la loi). KHONG ho tro da ke thua GIUA 2 RECORD (nhieu base la record
     cung luc). KHONG nested class.
 
@@ -2404,7 +2405,9 @@ def _is_valid_extern_dtype(dtype: "str") -> "i32":
     dieu do do ben sinh dtype dam bao (tools/tkv_bind/type_map.py::
     map_enum). Xem comment tai dinh nghia _EXTERN_ENUM_DTYPE_RE ve rui ro
     khi 1 file .tkv viet tay dung dtype nay cho enum khong backed Int32."""
-    return dtype in _EXTERN_DTYPE_TO_IL or bool(_EXTERN_ENUM_DTYPE_RE.match(dtype))
+    return (dtype in _EXTERN_DTYPE_TO_IL
+            or bool(_EXTERN_ENUM_DTYPE_RE.match(dtype))
+            or bool(_EXTERN_STRUCT_DTYPE_RE.match(dtype)))
 
 
 # Phase 9g (2026-08-27): grammar CHUOI GON cho dtype 'array[T]' - CHI 5
@@ -2536,7 +2539,7 @@ def _validate_extern_class_container_dtype(_dtype: "str", extern_class_defs: "di
 # method don gian (khong dau cham, vd 'Pow') - dung de validate buoc 2/3
 # cua _validate_and_register_extern_method (KHONG phai validate day du CLI
 # ten .NET, chi chan cac gia tri ro rang sai/injection vao chuoi IL).
-_EXTERN_CLASS_NAME_RE = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$')
+_EXTERN_CLASS_NAME_RE = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*|/[A-Za-z_][A-Za-z0-9_]*)*$')
 _EXTERN_METHOD_NAME_RE = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*$')
 # Regex ten assembly .NET hop le (vd 'System.Math', 'MyLib.Foo_Bar') - dung de
 # validate buoc (1) cua _validate_and_register_extern_method (fix review
@@ -3751,6 +3754,36 @@ def _parse_program_ast(source_text: "str", la_import: "i32"=False, hoan_giai_fie
                     f"'{gname}' da khai bao la hang so module (Assign khong annotation) - "
                     f"khong the vua la hang so vua la bien global (AnnAssign)")
             gdtype = _annotation_to_type_str(_pool, _con_ann[1], f"bien module-level '{gname}'")
+            if gdtype in ('bytebuffer', 'bytes', 'bytearray'):
+                # 2026-12-05 (T3): bo dem BYTE cap module. Truoc day bi tu choi
+                # o day, nen worker cua `parallel_for` (chi nhan duoc i32) khong
+                # co cach nao cham toi bo dem dung chung. Gia tri khoi tao chi
+                # nhan 'null' (roi gan that trong than ham qua 'global <ten> =')
+                # hoac 'bytebuffer_new(<hang so>)'.
+                _kv_bb = ar_kind(_pool, _con_ann[2])
+                _khoi_bb = ''
+                if _kv_bb == 'const_none':
+                    _khoi_bb = ''
+                elif (_kv_bb == 'call'
+                      and ar_col_a(_pool, _con_ann[2]) == 'bytebuffer_new'):
+                    _kn_bb = ar_kids(_pool, _con_ann[2])
+                    if len(_kn_bb) == 1 and ar_kind(_pool, _kn_bb[0]) == 'const_num':
+                        _khoi_bb = _hang_so_co_kieu(_pool, _kn_bb[0])[1]
+                if _khoi_bb == '' and _kv_bb != 'const_none':
+                    raise TranspileError(
+                        f"bien module-level '{gname}': kieu {gdtype!r} chi nhan gia tri "
+                        f"khoi tao 'null' hoac 'bytebuffer_new(<so>)'")
+                module_globals[gname] = _cap_toan_cuc(gdtype, [[_khoi_bb]])
+                continue
+            if gdtype == 'object':
+                # 2026-12-10: module global holding an extern instance;
+                # initializer must be null/None/0, assigned later via global.
+                _kvo = ar_kind(_pool, _con_ann[2])
+                if _kvo not in ('const_none', 'const_num', 'const_name'):
+                    raise TranspileError(
+                        f"bien module-level '{gname}': kieu 'object' chi nhan khoi tao null")
+                module_globals[gname] = _cap_toan_cuc(gdtype, [["null"]])
+                continue
             if gdtype not in ('i32', 'i64', 'f32', 'f64', 'str'):
                 # P6 buoc 2 (2026-09-08): BANG HANG BAT BIEN cap module -
                 # 'list[T]'/'set[T]' voi gia tri la literal toan HANG SO.
@@ -4832,6 +4865,22 @@ def _global_init_lines(module_globals: "dict[str,(str,list[list[str]])]", class_
     for gname in (module_globals or {}):
         g_gt = module_globals[gname]
         gdtype = g_gt[0]
+        if gdtype in ('bytebuffer', 'bytes', 'bytearray'):
+            # 2026-12-05 (T3): bo dem byte cap module. Khoi tao 'null' hoac
+            # mot mang byte rong co dinh (bytebuffer_new(<so>)).
+            fname_bb = "'" + gname + "'"
+            if gdtype == 'bytebuffer':
+                il_t_bb = 'uint8[]'
+            else:
+                il_t_bb = 'class [mscorlib]System.Collections.Generic.List`1<uint8>'
+            khoi_bb = g_gt[1][0][0]
+            if khoi_bb == '':
+                lines.append('    ldnull')
+            else:
+                lines.append('    ldc.i4 ' + khoi_bb)
+                lines.append('    newarr uint8')
+            lines.append(f'    stsfld {il_t_bb} {class_name}::{fname_bb}')
+            continue
         if gdtype not in IL_SCALAR:
             # BANG HANG cap module (P6 buoc 2): dung container roi stsfld.
             # Moi phan tu la HANG SO nen sinh IL thang o day duoc, khong
@@ -4842,7 +4891,12 @@ def _global_init_lines(module_globals: "dict[str,(str,list[list[str]])]", class_
         il_t = IL_SCALAR[gdtype]
         fname = "'" + gname + "'"
         gval = g_gt[1][0][0]
-        if gdtype == 'str':
+        if gdtype == 'object':
+            # 2026-12-10: module global holding an extern instance/reference.
+            # Field type must be the class form; init is null (or 0 -> null).
+            il_t = 'class [mscorlib]System.Object'
+            lines.append('    ldnull')
+        elif gdtype == 'str':
             lines.append(f'    ldstr "{_thoat_ldstr(gval)}"')
         else:
             lines.append(f'    {IL_LDC_OP[gdtype]} {gval}')
@@ -5747,3 +5801,4 @@ def compile_tkv_cli(tkv_path: "str", out_exe: "str", entry_name: "str"=None, cla
             reg.expr_method_shape.pop(_key, None)
             reg.expr_method_result_shape.pop(_key, None)
         il_extern_dtype.dat_bang_extern_class({})
+

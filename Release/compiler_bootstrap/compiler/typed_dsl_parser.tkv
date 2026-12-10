@@ -378,7 +378,27 @@ class Parser:
                 # tra ve .NET class NGOAI (assembly-qualified) thay vi class
                 # do compiler TU SINH - xem il_type_str's nhanh moi.
                 return TypeAnn(value, 'extern_class')
-            raise SyntaxError(f"Ky vong dtype (f32/f64/i32/i64/str), gap {value!r} (vi tri ~{pos})")
+            # 2026-11-29: cho phep khai tham so/tra ve kieu `bytes` / `bytearray`
+            # (List<unsigned int8> trong IL) - can cho duong codec nhap phien
+            # ban, tranh vong lap Add() 24.9M lan khi doc anh 4K.
+            if kind == 'IDENT' and value in ('bytes', 'bytearray'):
+                return TypeAnn('i32', value)
+            if kind == 'IDENT' and value == 'bytebuffer':
+                # 2026-12-03 (buoc 3b): tham so/tra ve kieu `bytebuffer`
+                # (System.Byte[]) - cung shape voi local da mo o
+                # parse_type_ann_str_mo; can de `_png_inflate`/
+                # `_png_unfilter` nhan bo dem byte thay vi list[i32].
+                return TypeAnn('u8array', 'u8array')
+            # 2026-11-30: allow `-> "void"` for worker functions used by
+            # parallel_for (Action<T> delegate requires a void-returning fn).
+            if kind == 'IDENT' and value == 'void':
+                return TypeAnn('void', None)
+            # 2026-12-10: allow `object` as a scalar dtype (System.Object),
+            # so module-level globals can hold extern-class instances
+            # (e.g. a Form) without handle-type globals being rejected.
+            if kind == 'IDENT' and value == 'object':
+                return TypeAnn('object', None)
+            raise SyntaxError(f"Ky vong dtype (f32/f64/i32/i64/str/object), gap {value!r} (vi tri ~{pos})")
         dtype = value
         dims = []
         kind2, value2, _ = self.peek()
@@ -679,6 +699,11 @@ def parse_type_ann_str_mo(text: "str") -> "TypeAnn":
     """parse_type_ann_str cho annotation TRONG THAN HAM (2026-09-26): o day
     chua co bang record, nen ten chua biet duoc tam coi la record/handle -
     ten bia se chet o buoc giai kieu IL (co bang record day du)."""
+    if text.strip() == 'bytebuffer':
+        # 2026-12-03: kieu byte buffer (System.Byte[]) cho codec. Truoc day
+        # 'u8array' la local AN cua builtin (il_codegen il_type_str) - nay
+        # 'bytebuffer' la ten NGUOI DUNG viet ra, map sang cung shape do.
+        return TypeAnn('u8array', 'u8array')
     try:
         return parse_type_ann_str(text)
     except SyntaxError:

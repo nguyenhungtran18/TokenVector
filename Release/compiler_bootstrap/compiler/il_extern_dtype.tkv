@@ -255,6 +255,21 @@ _EXTERN_ENUM_DTYPE_RE = re.compile(
 
 
 
+# 2026-11-29: struct value types (e.g. System.Reflection.Emit.OpCode) can be
+# declared as `struct:<assembly>:<FullName>`. The TokenVector-side value is a
+# boxed `object`; codegen emits `unbox.any valuetype <...>` at the call site.
+_EXTERN_STRUCT_DTYPE_RE = re.compile(
+    r'^struct:(?P<assembly>[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*)'
+    r':(?P<full_name>[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*)$')
+
+
+def _extern_struct_il(dtype: "str") -> "str":
+    m = _EXTERN_STRUCT_DTYPE_RE.match(dtype)
+    if m is None:
+        raise KeyError(dtype)
+    return f"valuetype [{m.group('assembly')}]{m.group('full_name')}"
+
+
 def _extern_il_type_text(dtype: "str") -> "str":
     """Van ban kieu CIL dung trong chu ky 'call'/'callvirt'/'newobj' cho 1
     dtype da qua _is_valid_extern_dtype. Scalar co dinh -> tra thang
@@ -289,6 +304,8 @@ def _extern_il_type_text(dtype: "str") -> "str":
     il = _EXTERN_DTYPE_TO_IL.get(dtype)
     if il is not None:
         return il
+    if dtype.startswith('struct:'):
+        return _extern_struct_il(dtype)
     m = _EXTERN_ENUM_DTYPE_RE.match(dtype)
     if m is None:
         raise KeyError(dtype)
@@ -310,6 +327,10 @@ def _tokenvector_facing_dtype(dtype: "str") -> "str":
     Phase 9c (2026-08-26): mo rong cho dtype enum 'enum:...' - cung quy
     doi ve i32, cung ly do het voi bool - TokenVector khong co kieu enum
     rieng, gia tri LUON la i32 phia goi/nhan."""
+    if isinstance(dtype, str) and dtype.startswith('struct:'):
+        # Boxed OpCode/other struct is carried as an opaque handle in
+        # TokenVector; call site unboxes it before the .NET call.
+        return 'type'
     if dtype == 'bool':
         return 'i32'
     if dtype == 'u64':

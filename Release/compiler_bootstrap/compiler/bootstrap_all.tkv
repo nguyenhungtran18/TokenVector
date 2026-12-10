@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """bootstrap_all - goi TUONG MINH moi `bootstrap_<module>()` theo thu tu co dinh.
 
 P6, phuong an **B2** (spec Muc 4 da chot). Muc dich: import mot module cua
@@ -113,6 +113,7 @@ from il_features.threading_feature import bootstrap_threading_feature
 from il_features.simd_feature import bootstrap_simd_feature
 from il_features.typecheck import bootstrap_typecheck
 from il_features.win32_gui_window import bootstrap_win32_gui_window
+    from il_features.tkv_event_handler import bootstrap_tkv_event_handler
 from il_features.stdlib_math import bootstrap_stdlib_math
 from il_features.stdlib_math_trig import bootstrap_stdlib_math_trig
 from il_codegen import bootstrap_il_codegen
@@ -224,6 +225,7 @@ def bootstrap_all(reg: "Registry"):
     bootstrap_simd_feature(reg)
     bootstrap_typecheck(reg)
     bootstrap_win32_gui_window(reg)
+    bootstrap_tkv_event_handler(reg)
     bootstrap_stdlib_math(reg)
     # PHAI sau bootstrap_stdlib_math: xem docstring cua ham do.
     bootstrap_stdlib_math_trig(reg)
@@ -236,3 +238,4 @@ def bootstrap_all(reg: "Registry"):
     # vao BANG expr_builtin_codegen (tra cuu theo ten).
     bootstrap_stdlib_bcl(reg)
     bootstrap_pycapi_shim(reg)
+

@@ -78,6 +78,10 @@ def il_list_elem_ilstr(dtype: "str", records: "dict[str,list[(str,TkvTypeAnn)]]"
     k_ind, _inner = _split_container_spec(dtype)
     if k_ind != '':
         return il_container_type_of_spec(dtype, records, extern_class_defs)
+    # 2026-11-30: `struct:<asm>:<Full>` (value-type handle, carried as boxed
+    # `object` in TokenVector) is a legal list element for extern bridges.
+    if isinstance(dtype, str) and dtype.startswith('struct:'):
+        return il_extern_dtype._extern_struct_il(dtype)
     raise SyntaxError(
         f"il_codegen: List phan tu kieu {dtype!r} khong hop le - phai la dtype vo huong "
         f"(f32/f64/i32/i64/str) hoac ten 1 class dang record/extern-class da khai bao")
@@ -1263,7 +1267,7 @@ def _spec_container_literal_of(vn: "TkvNode", infer_scope: "Scope") -> "str":
     return ''
 
 
-def find_first_append_elem_ta(stmts: "list[i32]", name: "str", infer_scope: "Scope", kind: "str"='list_append') -> "TypeAnn":
+def find_first_append_elem_ta(stmts: "list[i32]", name: "str", infer_scope: "Scope", kind: "str"='list_append', func_table: "dict[str,TkvSig]"=None) -> "TypeAnn":
     """Container long nhau (Wave 2, 2026-07-29): giong find_first_append_dtype
     nhung tra ve TypeAnn DAY DU cua gia tri append/add DAU TIEN, CHI khi
     gia tri do la 1 BIEN tham chieu THANG 1 container KHAC (list/dict) -
@@ -1299,6 +1303,16 @@ def find_first_append_elem_ta(stmts: "list[i32]", name: "str", infer_scope: "Sco
                 # truoc day chi con dtype nen 'for a, b in <ket qua>' doc sai.
                 if var_ta.shape_ten in ('list', 'dict', 'tuple'):
                     return var_ta
+            # 2026-11-29: `outer.append(make_inner())` voi make_inner() tra
+            # `list[i32]` - truoc day nhanh 'var' khong khop, ham roi ve None
+            # nen outer bi suy thanh list[i32] (leaf), lam `outer[i]` tra i32
+            # va `len(outer[i])` bao sai kieu / AccessViolation. Lay TypeAnn
+            # DAY DU tu chu ky ham.
+            if ekind(vn) == 'call' and func_table is not None:
+                _callee = func_table.get(ea_str(vn))
+                if _callee is not None and _callee.return_type is not None:
+                    if _callee.return_type.shape_ten in ('list', 'dict', 'set', 'tuple'):
+                        return _callee.return_type
             # (2026-10-11) gia tri la CONTAINER LITERAL chu bien dich, vd
             # `ss.add([1, 2])` (HashSet<List<T>>) hoac `ls.append({"a": 1})`
             # (List<Dict<K,V>>) - phai TypeAnn DAY DU chu khong phai dtype
@@ -1312,7 +1326,7 @@ def find_first_append_elem_ta(stmts: "list[i32]", name: "str", infer_scope: "Sco
         for sub_key in ('body', 'else_body'):
             sub = lay_than(stmt, sub_key)
             if sub:
-                found = find_first_append_elem_ta(sub, name, infer_scope, kind)
+                found = find_first_append_elem_ta(sub, name, infer_scope, kind, func_table)
                 if found is not None:
                     return found
     return None
@@ -1454,7 +1468,8 @@ def declare_list(name: "str", ctx: "WalkCtx") -> "i32":
         ctx.infer_scope.set(name, hint)
         return 0
     tuple_ta = _list_tuple_ta_tu_append(ctx.stmts, name, ctx)
-    nested_ta = find_first_append_elem_ta(ctx.stmts, name, ctx.infer_scope)
+    nested_ta = find_first_append_elem_ta(ctx.stmts, name, ctx.infer_scope,
+                                          'list_append', ctx.func_table)
     if tuple_ta is not None:
         ta = tuple_ta
     elif nested_ta is not None:

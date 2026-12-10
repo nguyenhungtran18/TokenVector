@@ -1,0 +1,61 @@
+# -*- coding: utf-8 -*-
+# Khoa loi "gan qua chi so vao list long nhau" (2026-11-29).
+#
+# Truoc khi sua `il_codegen._compile_index_store` / `_fpw_idx_assign`:
+#   grid: "list[list[i32]]"
+#   a = [1, 2, 3]            -> local List<TkvInt> ('int' la khu tu nhien)
+#   grid[0] = a              -> `_widen_if_needed('int', 'i32')` sinh
+#                               `call TkvInt::ToI32` tren TOAN BO List,
+#                               OverflowException luc chay.
+# Sau khi sua: value duoc ep `list[int]` -> `list[i32]` bang cung vong lap
+# `container coerce` dung cho doi so ham, va cac local an `__coerceN_*`
+# duoc khai trong first-pass cua lenh `idx_assign`.
+#
+# Test nay chay duoc -> tinh nang `list[list[i32]]` hoat dong that.
+__tkv_import__ = ["tkv_test_lib"]
+
+
+class Grid:
+    rows: "list[list[i32]]"
+
+    def __init__(self):
+        self.rows = []
+
+
+class FloatGrid:
+    rows: "list[list[f64]]"
+
+    def __init__(self):
+        self.rows = []
+
+
+def run() -> "i32":
+    total = 0
+    tested = 0
+
+    g = Grid()
+    g.rows.append([])
+    g.rows.append([])
+
+    a = [1, 2, 3]
+    g.rows[0] = a
+    tested = tested + 1
+    total = total + check("nested_i32_var", str(g.rows[0][2]), "3")
+
+    b = [4, 5]
+    g.rows[1] = b
+    tested = tested + 1
+    total = total + check("nested_i32_var2", str(g.rows[1][0]), "4")
+
+    g.rows[0] = [7, 8, 9]
+    tested = tested + 1
+    total = total + check("nested_i32_literal", str(g.rows[0][1]), "8")
+
+    f = FloatGrid()
+    f.rows.append([])
+    c = [1.5, 2.5]
+    f.rows[0] = c
+    tested = tested + 1
+    total = total + check("nested_f64_var", str(f.rows[0][1]), "2.5")
+
+    return test_summary("nested_list_i32_store_test", total, tested)

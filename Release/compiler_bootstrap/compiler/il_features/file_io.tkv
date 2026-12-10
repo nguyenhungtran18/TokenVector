@@ -9,7 +9,10 @@ _lp_call_stmt/_CALL_STMT_RE o core), va 2 nhanh read_file/file_exists
 long trong tag 'call' dung chung o core (goi lai qua ham rieng, giong
 str() cua string_feature.py). Quy uoc dependency-injection qua `ctx`
 nhu cac buoc truoc."""
-from il_dispatch import register_stmt_codegen, register_expr_builtin, register_expr_method
+from il_core import parse_expr
+from il_dispatch import (register_stmt_codegen, register_expr_builtin,
+                         register_expr_method, register_assign_rhs_parser,
+                         register_first_pass_walk)
 from tkv_types import TypeAnn
 # logging/pickle (Phase 4 backlog, phien 5, 2026-08-11) - nhap KHONG TRE
 # o day (khong phai trong ham) de dam bao register_expr_builtin ben
@@ -21,7 +24,7 @@ import il_features.logging_feature as _logging_feature
 import il_features.pickle_feature as _pickle_feature
 import il_features.stdlib_sys as _stdlib_sys
 import il_features.stdlib_random as _stdlib_random
-from stmt_row import lay_nut
+from stmt_row import lay_nut, lay_str, intern, make3
 from il_features.print_feature import compile_print
 import il_extern_dtype
 import il_features.print_feature as _print_feature
@@ -72,7 +75,7 @@ def compile_file_exists(args: "list[TkvNode]", scope: "Scope", out: "list[str]",
     ctx.widen_if_needed('i32', dtype, out)
 
 
-_BUILTIN_LENH_DOC_LAP: "set[str]" = {'atomic_add', 'atomic_inc', 'lock_acquire', 'lock_release', 'parallel_for', 'thread_sleep', 'simd_add', 'simd_sub', 'simd_mul', 'simd_scale', 'simd_axpy', 'time_sleep', 'os_remove', 'os_mkdir', 'proc_run', 'proc_ra', 'next', 'path_write_text', 'write_f32', 'free_bytes', 'v_fill8', 'v_load8', 'v_mul8', 'v_add8', 'v_sub8', 'v_mul8_add8', 'v_store8', 'v_store4', 'v_store4a', 'gc_collect', 'simd_gemm', 'simd_gemm_full', 'matmul', 'simd_gemm_packed_create', 'simd_gemm_packed', 'simd_gemm_packed_free', 'f32_zero', 'f32_copy_to_buf', 'f32_copy_from_buf', 'f32_addcmul', 'adamw_step', 'adamw_step_glm', 'f32_list_copy', 'f32_list_add', 'f32_grad_norm', 'lmhead_bwd_fused', 'lmhead_bwd_fused_list', 'linear_dw_fused', 'linear_dw_at_fused', 'linear_dx_fused', 'layernorm_bwd_fused', 'layernorm_fwd', 'bias_grad', 'softmax_causal_bwd', 'softmax_causal_fwd', 'gelu_erf_bwd', 'gelu_erf_fwd', 'attention_bwd_fused', 'attention_fwd_fused', 'bias_add_rows', 'onednn_linear_bias_gelu', 'onednn_linear_bias', 'onednn_linear_bwd', 'embed_bwd_fused', 'torch_mm_t', 'torch_sdpa_fwd', 'torch_attention_bwd', 'zeros_list', 'torch_step124', 'torch_gelu_bwd'}
+_BUILTIN_LENH_DOC_LAP: "set[str]" = {'atomic_add', 'atomic_inc', 'lock_acquire', 'lock_release', 'parallel_for', 'thread_sleep', 'simd_add', 'simd_sub', 'simd_mul', 'simd_scale', 'simd_axpy', 'time_sleep', 'os_remove', 'os_mkdir', 'proc_run', 'proc_ra', 'next', 'path_write_text', 'path_write_text_latin1', 'write_f32', 'free_bytes', 'v_fill8', 'v_load8', 'v_mul8', 'v_add8', 'v_sub8', 'v_mul8_add8', 'v_store8', 'v_store4', 'v_store4a', 'gc_collect', 'simd_gemm', 'simd_gemm_full', 'matmul', 'simd_gemm_packed_create', 'simd_gemm_packed', 'simd_gemm_packed_free', 'f32_zero', 'f32_copy_to_buf', 'f32_copy_from_buf', 'f32_addcmul', 'adamw_step', 'adamw_step_glm', 'f32_list_copy', 'f32_list_add', 'f32_grad_norm', 'lmhead_bwd_fused', 'lmhead_bwd_fused_list', 'linear_dw_fused', 'linear_dw_at_fused', 'linear_dx_fused', 'layernorm_bwd_fused', 'layernorm_fwd', 'bias_grad', 'softmax_causal_bwd', 'softmax_causal_fwd', 'gelu_erf_bwd', 'gelu_erf_fwd', 'attention_bwd_fused', 'attention_fwd_fused', 'bias_add_rows', 'onednn_linear_bias_gelu', 'onednn_linear_bias', 'onednn_linear_bwd', 'embed_bwd_fused', 'torch_mm_t', 'torch_sdpa_fwd', 'torch_attention_bwd', 'zeros_list', 'torch_step124', 'torch_gelu_bwd'}
 
 
 def _extern_void_builtin_names() -> "set[str]":
@@ -354,6 +357,449 @@ def _ta_ds_chuoi_tep(_obj_ta: "TypeAnn") -> "TypeAnn":
     return TypeAnn('str', 'list')
 
 
+# ---------------------------------------------------------------------------
+# 2026-11-29: binary file I/O. `open()` only has text modes, so codec bridges
+# had to Base64-encode binary files into text (33 MB of text per 4K image,
+# ~1.2 s to decode). `x = path_read_bytes(p)` reads the file with
+# File.ReadAllBytes and builds a `list[i32]` of byte values directly.
+# ---------------------------------------------------------------------------
+def try_rhs_path_read_bytes(rhs: "str", name: "str", known_shapes: "dict[str,str]") -> "i32":
+    s = rhs.strip()
+    if not s.startswith('path_read_bytes(') or not s.endswith(')'):
+        return None
+    return intern(make3('assign_path_read_bytes', name, s[len('path_read_bytes('):-1]))
+
+
+def fpw_path_read_bytes(stmt: "i32", ctx: "WalkCtx"):
+    ctx.declare_named(lay_str(stmt, 'name'), TypeAnn('i32', 'list'))
+    ctx.declare_named('__prb_b', TypeAnn('i32', 'u8array'))
+    ctx.declare_named('__prb_n', TypeAnn('i32', None))
+    ctx.declare_named('__prb_list', TypeAnn('i32', 'list'))
+    ctx.declare_named('__prb_i', TypeAnn('i32', None))
+    ctx.collect_ternary_temps(lay_nut(stmt, 'arg_node'))
+
+
+def codegen_path_read_bytes(stmt: "i32", scope: "Scope", body: "list[str]",
+                            body_dtype: "str", ctx: "Ctx", sig: "TkvSig",
+                            codegen_stmts_fn: "func(list[i32], Scope, list[str], str, Ctx, TkvSig)->void"):
+    bi = scope.tra('__prb_b').idx
+    ni = scope.tra('__prb_n').idx
+    li = scope.tra('__prb_list').idx
+    ii = scope.tra('__prb_i').idx
+    ctx.compile_expr(lay_nut(stmt, 'arg_node'), scope, body, 'str', ctx)
+    body.append('    call uint8[] [mscorlib]System.IO.File::ReadAllBytes(string)')
+    body.append(f'    stloc.s {bi}')
+    body.append(f'    ldloc.s {bi}')
+    body.append('    ldlen')
+    body.append('    conv.i4')
+    body.append(f'    stloc.s {ni}')
+    body.append('    newobj instance void class [mscorlib]System.Collections.Generic.List`1<int32>::.ctor()')
+    body.append(f'    stloc.s {li}')
+    body.append('    ldc.i4.0')
+    body.append(f'    stloc.s {ii}')
+    ctx.label_counter[0] += 1
+    n = ctx.label_counter[0]
+    top = f'__prb_L{n}_top'
+    end = f'__prb_L{n}_end'
+    body.append(f'  {top}:')
+    body.append(f'    ldloc.s {ii}')
+    body.append(f'    ldloc.s {ni}')
+    body.append(f'    bge {end}')
+    body.append(f'    ldloc.s {li}')
+    body.append(f'    ldloc.s {bi}')
+    body.append(f'    ldloc.s {ii}')
+    body.append('    ldelem.u1')
+    body.append('    callvirt instance void class [mscorlib]System.Collections.Generic.List`1<int32>::Add(!0)')
+    body.append(f'    ldloc.s {ii}')
+    body.append('    ldc.i4.1')
+    body.append('    add')
+    body.append(f'    stloc.s {ii}')
+    body.append(f'    br {top}')
+    body.append(f'  {end}:')
+    body.append(f'    ldloc.s {li}')
+    ctx.store_var(lay_str(stmt, 'name'), scope, body)
+
+
+# Zero-copy-ish binary read: byte[] -> List<byte> via the IEnumerable ctor,
+# a single native memcpy instead of millions of Add() calls. Used by the
+# `bytes`-typed codec path (24.9M-byte 4K image).
+_U8_LIST = 'class [mscorlib]System.Collections.Generic.List`1<unsigned int8>'
+_U8_ENUM = 'class [mscorlib]System.Collections.Generic.IEnumerable`1<!0>'
+
+
+def try_rhs_path_read_bytes_b(rhs: "str", name: "str", known_shapes: "dict[str,str]") -> "i32":
+    s = rhs.strip()
+    if not s.startswith('path_read_bytes_b(') or not s.endswith(')'):
+        return None
+    return intern(make3('assign_path_read_bytes_b', name, s[len('path_read_bytes_b('):-1]))
+
+
+def fpw_path_read_bytes_b(stmt: "i32", ctx: "WalkCtx"):
+    ctx.declare_named(lay_str(stmt, 'name'), TypeAnn('i32', 'bytes'))
+    ctx.declare_named('__prbb_b', TypeAnn('i32', 'u8array'))
+    ctx.declare_named('__prbb_list', TypeAnn('i32', 'bytes'))
+    ctx.collect_ternary_temps(lay_nut(stmt, 'arg_node'))
+
+
+def codegen_path_read_bytes_b(stmt: "i32", scope: "Scope", body: "list[str]",
+                              body_dtype: "str", ctx: "Ctx", sig: "TkvSig",
+                              codegen_stmts_fn: "func(list[i32], Scope, list[str], str, Ctx, TkvSig)->void"):
+    bi = scope.tra('__prbb_b').idx
+    li = scope.tra('__prbb_list').idx
+    ctx.compile_expr(lay_nut(stmt, 'arg_node'), scope, body, 'str', ctx)
+    body.append('    call uint8[] [mscorlib]System.IO.File::ReadAllBytes(string)')
+    body.append(f'    stloc.s {bi}')
+    # List<byte>(capacity) + AddRange(byte[]) uses ICollection.CopyTo/memcpy;
+    # the old List<byte>(IEnumerable<byte>) ctor enumerated 24.9M bytes one by
+    # one (~1.6 ms for a 640x480 BMP, ~35 ms for 4K).
+    body.append(f'    ldloc.s {bi}')
+    body.append('    ldlen')
+    body.append('    conv.i4')
+    body.append('    newobj instance void ' + _U8_LIST + '::.ctor(int32)')
+    body.append(f'    stloc.s {li}')
+    body.append(f'    ldloc.s {li}')
+    body.append(f'    ldloc.s {bi}')
+    body.append('    callvirt instance void ' + _U8_LIST + '::AddRange(' + _U8_ENUM + ')')
+    body.append(f'    ldloc.s {li}')
+    ctx.store_var(lay_str(stmt, 'name'), scope, body)
+
+
+# 2026-11-30: read a whole file into unmanaged memory and return the raw
+# pointer. Avoids allocating List<byte> (0.93 ms per 640x480 BMP) and lets
+# codec kernels stream bytes with read_u8(ptr, off).
+def try_rhs_path_read_bytes_ptr(rhs: "str", name: "str", known_shapes: "dict[str,str]") -> "i32":
+    s = rhs.strip()
+    if not s.startswith('path_read_bytes_ptr(') or not s.endswith(')'):
+        return None
+    return intern(make3('assign_path_read_bytes_ptr', name, s[len('path_read_bytes_ptr('):-1]))
+
+
+def fpw_path_read_bytes_ptr(stmt: "i32", ctx: "WalkCtx"):
+    ctx.declare_named(lay_str(stmt, 'name'), TypeAnn('i32', 'i64'))
+    ctx.declare_named('__prbp_b', TypeAnn('i32', 'u8array'))
+    ctx.declare_named('__prbp_n', TypeAnn('i32', None))
+    ctx.declare_named('__prbp_p', TypeAnn('i32', 'i64'))
+    ctx.collect_ternary_temps(lay_nut(stmt, 'arg_node'))
+
+
+def codegen_path_read_bytes_ptr(stmt: "i32", scope: "Scope", body: "list[str]",
+                                body_dtype: "str", ctx: "Ctx", sig: "TkvSig",
+                                codegen_stmts_fn: "func(list[i32], Scope, list[str], str, Ctx, TkvSig)->void"):
+    bi = scope.tra('__prbp_b').idx
+    ni = scope.tra('__prbp_n').idx
+    pi = scope.tra('__prbp_p').idx
+    ctx.compile_expr(lay_nut(stmt, 'arg_node'), scope, body, 'str', ctx)
+    body.append('    call uint8[] [mscorlib]System.IO.File::ReadAllBytes(string)')
+    body.append(f'    stloc.s {bi}')
+    body.append(f'    ldloc.s {bi}')
+    body.append('    ldlen')
+    body.append('    conv.i4')
+    body.append(f'    stloc.s {ni}')
+    body.append(f'    ldloc.s {ni}')
+    body.append('    call native int [mscorlib]System.Runtime.InteropServices.Marshal::AllocHGlobal(int32)')
+    body.append(f'    stloc.s {pi}')
+    body.append(f'    ldloc.s {bi}')
+    body.append('    ldc.i4.0')
+    body.append(f'    ldloc.s {pi}')
+    body.append(f'    ldloc.s {ni}')
+    body.append('    call void [mscorlib]System.Runtime.InteropServices.Marshal::Copy(uint8[], int32, native int, int32)')
+    body.append(f'    ldloc.s {pi}')
+    ctx.store_var(lay_str(stmt, 'name'), scope, body)
+
+
+# 2026-11-30: bulk native f32 buffer -> List<double> in one emitted IL loop.
+# Replaces 150k interpreted `read_f32` calls in the fast-path bridge.
+def try_rhs_f32buf_to_f64(rhs: "str", name: "str", known_shapes: "dict[str,str]") -> "i32":
+    s = rhs.strip()
+    if not s.startswith('f32buf_to_f64(') or not s.endswith(')'):
+        return None
+    return intern(make3('assign_f32buf_to_f64', name, s[len('f32buf_to_f64('):-1]))
+
+
+def fpw_f32buf_to_f64(stmt: "i32", ctx: "WalkCtx"):
+    ctx.declare_named(lay_str(stmt, 'name'), TypeAnn('f64', 'list'))
+    ctx.declare_named('__f2d_i', TypeAnn('i32', None))
+    ctx.collect_ternary_temps(lay_nut(stmt, 'arg_node'))
+
+
+def codegen_f32buf_to_f64(stmt: "i32", scope: "Scope", body: "list[str]",
+                          body_dtype: "str", ctx: "Ctx", sig: "TkvSig",
+                          codegen_stmts_fn: "func(list[i32], Scope, list[str], str, Ctx, TkvSig)->void"):
+    # arg_node is a parenthesized pair "(p, n)"; the parser gives us the text,
+    # so split it here into two expressions we compile separately.
+    raw = lay_nut(stmt, 'arg_node')
+    arg_text = str(raw).strip()
+    if arg_text.startswith('(') and arg_text.endswith(')'):
+        parts = arg_text[1:-1].split(',')
+    else:
+        parts = [arg_text]
+    if len(parts) != 2:
+        raise SyntaxError("il_codegen: f32buf_to_f64(p, n) can 2 tham so")
+    p_node = parse_expr(parts[0].strip())
+    n_node = parse_expr(parts[1].strip())
+    idx = scope.tra('__f2d_i').idx
+    body.append('    newobj instance void class [mscorlib]System.Collections.Generic.List`1<float64>::.ctor()')
+    body.append(f'    stloc.s {scope.tra(lay_str(stmt, "name")).idx}')
+    body.append('    ldc.i4.0')
+    body.append(f'    stloc.s {idx}')
+    ctx.label_counter[0] += 1
+    n = ctx.label_counter[0]
+    top = f'__f2d_L{n}_top'
+    end = f'__f2d_L{n}_end'
+    body.append(f'  {top}:')
+    body.append(f'    ldloc.s {idx}')
+    ctx.compile_expr(n_node, scope, body, 'i32', ctx)
+    body.append(f'    bge {end}')
+    body.append(f'    ldloc.s {scope.tra(lay_str(stmt, "name")).idx}')
+    ctx.compile_expr(p_node, scope, body, 'i64', ctx)
+    body.append(f'    ldloc.s {idx}')
+    body.append('    ldc.i4.4')
+    body.append('    mul')
+    body.append('    conv.i')
+    body.append('    add')
+    body.append('    ldind.r4')
+    body.append('    conv.r8')
+    body.append('    callvirt instance void class [mscorlib]System.Collections.Generic.List`1<float64>::Add(float64)')
+    body.append(f'    ldloc.s {idx}')
+    body.append('    ldc.i4.1')
+    body.append('    add')
+    body.append(f'    stloc.s {idx}')
+    body.append(f'    br {top}')
+    body.append(f'  {end}:')
+    body.append(f'    ldloc.s {scope.tra(lay_str(stmt, "name")).idx}')
+
+
+# 2026-11-30: TRUE raw-array indexing. `read_f32` emits a call to a native
+# helper; these builtins emit `ldind.r4` / `stind.r4` directly (one CPU
+# instruction), matching `const float* x = ...; x[i]` in TorchVision C++.
+def _push_ldf32(args: "list[TkvNode]", scope: "Scope", out: "list[str]",
+                dtype: "str", ctx: "Ctx"):
+    if len(args) != 2:
+        raise SyntaxError("il_codegen: ldf32(p, off) can 2 tham so")
+    ctx.compile_expr(args[0], scope, out, 'i64', ctx)
+    out.append('    conv.i')
+    ctx.compile_expr(args[1], scope, out, 'i32', ctx)
+    out.append('    conv.i')
+    out.append('    add')
+    out.append('    ldind.r4')
+    out.append('    conv.r8')
+
+
+def _push_stf32(args: "list[TkvNode]", scope: "Scope", out: "list[str]",
+                dtype: "str", ctx: "Ctx"):
+    if len(args) != 3:
+        raise SyntaxError("il_codegen: stf32(p, off, v) can 3 tham so")
+    ctx.compile_expr(args[0], scope, out, 'i64', ctx)
+    out.append('    conv.i')
+    ctx.compile_expr(args[1], scope, out, 'i32', ctx)
+    out.append('    conv.i')
+    out.append('    add')
+    ctx.compile_expr(args[2], scope, out, 'f64', ctx)
+    out.append('    conv.r4')
+    out.append('    stind.r4')
+    out.append('    ldc.i4.0')
+
+
+# 2026-11-30: build a one-element System.Type[] in emitted IL. Needed by
+# TypeBuilder.DefineMethod(name, attrs, callingConvention, returnType, Type[]).
+def _push_type_array1(args: "list[TkvNode]", scope: "Scope", out: "list[str]",
+                      dtype: "str", ctx: "Ctx"):
+    if len(args) != 1:
+        raise SyntaxError("il_codegen: type_array1(t) can 1 tham so")
+    out.append('    ldc.i4.1')
+    out.append('    newarr [mscorlib]System.Type')
+    out.append('    dup')
+    out.append('    ldc.i4.0')
+    ctx.compile_expr(args[0], scope, out, 'object', ctx)
+    out.append('    stelem.ref')
+
+
+# 2026-11-30: expression form of bulk native-f32 -> List<float64>.
+# MemberRef signature on List<T> MUST use !0 (verified with hand-written IL).
+def _push_f32buf_list(args: "list[TkvNode]", scope: "Scope", out: "list[str]",
+                      dtype: "str", ctx: "Ctx"):
+    if len(args) != 2:
+        raise SyntaxError("il_codegen: f32buf_list(p, n) can 2 tham so")
+    b = len(ctx.locals_decl)
+    arr = '__f2earr' + str(b)
+    lst = '__f2elst' + str(b + 1)
+    idx = '__f2eidx' + str(b + 2)
+    ctx.locals_decl.append((arr, TypeAnn('f64', 'array')))
+    ctx.locals_decl.append((lst, TypeAnn('f64', 'list')))
+    ctx.locals_decl.append((idx, TypeAnn('i32', None)))
+    ctx.compile_expr(args[1], scope, out, 'i32', ctx)
+    out.append('    newarr [mscorlib]System.Double')
+    out.append('    stloc ' + arr)
+    out.append('    newobj instance void class [mscorlib]System.Collections.Generic.List`1<float64>::.ctor()')
+    out.append('    stloc ' + lst)
+    out.append('    ldc.i4.0')
+    out.append('    stloc ' + idx)
+    ctx.label_counter[0] += 1
+    lab = ctx.label_counter[0]
+    top = '__f2eL' + str(lab) + '_top'
+    end = '__f2eL' + str(lab) + '_end'
+    out.append('  ' + top + ':')
+    out.append('    ldloc ' + idx)
+    ctx.compile_expr(args[1], scope, out, 'i32', ctx)
+    out.append('    bge ' + end)
+    out.append('    ldloc ' + arr)
+    out.append('    ldloc ' + idx)
+    ctx.compile_expr(args[0], scope, out, 'i64', ctx)
+    out.append('    ldloc ' + idx)
+    out.append('    ldc.i4.4')
+    out.append('    mul')
+    out.append('    conv.i')
+    out.append('    add')
+    out.append('    ldind.r4')
+    out.append('    conv.r8')
+    out.append('    stelem.r8')
+    out.append('    ldloc ' + idx)
+    out.append('    ldc.i4.1')
+    out.append('    add')
+    out.append('    stloc ' + idx)
+    out.append('    br ' + top)
+    out.append('  ' + end + ':')
+    out.append('    ldloc ' + lst)
+    out.append('    ldloc ' + arr)
+    out.append('    callvirt instance void class [mscorlib]System.Collections.Generic.List`1<float64>::AddRange(class [mscorlib]System.Collections.Generic.IEnumerable`1<!0>)')
+    out.append('    ldloc ' + lst)
+
+
+# 2026-11-30: raw set_Item on an ImageBuffer's backing List<double>.
+def _push_img_set(args: "list[TkvNode]", scope: "Scope", out: "list[str]",
+                  dtype: "str", ctx: "Ctx"):
+    if len(args) != 3:
+        raise SyntaxError("il_codegen: img_set(buf, idx, v) can 3 tham so")
+    ctx.compile_expr(args[0], scope, out, 'ImageBuffer', ctx)
+    out.append('    ldfld class [mscorlib]System.Collections.Generic.List`1<float64> ImageBuffer::data')
+    ctx.compile_expr(args[1], scope, out, 'i32', ctx)
+    ctx.compile_expr(args[2], scope, out, 'f64', ctx)
+    out.append('    callvirt instance void class [mscorlib]System.Collections.Generic.List`1<float64>::set_Item(int32, !0)')
+    out.append('    ldc.i4.0')
+
+
+# 2026-11-30: allocate a List<float64> of n zero elements without an
+# interpreted per-element loop (newarr zero-initialises, AddRange memcpy).
+def _push_f64_zeros(args: "list[TkvNode]", scope: "Scope", out: "list[str]",
+                    dtype: "str", ctx: "Ctx"):
+    if len(args) != 1:
+        raise SyntaxError("il_codegen: f64_zeros(n) can 1 tham so")
+    _n = len(ctx.locals_decl)
+    _arr = '__fz' + str(_n)
+    ctx.locals_decl.append((_arr, TypeAnn('f64', 'array')))
+    ctx.compile_expr(args[0], scope, out, 'i32', ctx)
+    out.append('    newarr [mscorlib]System.Double')
+    out.append('    stloc ' + _arr)
+    out.append('    newobj instance void class [mscorlib]System.Collections.Generic.List`1<float64>::.ctor()')
+    out.append('    dup')
+    out.append('    ldloc ' + _arr)
+    out.append('    callvirt instance void class [mscorlib]System.Collections.Generic.List`1<float64>::AddRange(class [mscorlib]System.Collections.Generic.IEnumerable`1<!0>)')
+
+
+# 2026-11-30: pin the private backing array of a List<float64> and return a
+# raw pointer, so kernels can write with stind.r8 instead of 150k set_Item.
+def _push_list_raw_ptr(args: "list[TkvNode]", scope: "Scope", out: "list[str]",
+                       dtype: "str", ctx: "Ctx"):
+    if len(args) != 1:
+        raise SyntaxError("il_codegen: list_raw_ptr(xs) can 1 tham so")
+    b = len(ctx.locals_decl)
+    arr = '__lrp_arr' + str(b)
+    hnd = '__lrp_h' + str(b + 1)
+    ctx.locals_decl.append((arr, TypeAnn('f64', 'array')))
+    ctx.locals_decl.append((hnd, TypeAnn('i64', None)))
+    out.append('    ldtoken class [mscorlib]System.Collections.Generic.List`1<float64>')
+    out.append('    call class [mscorlib]System.Type [mscorlib]System.Type::GetTypeFromHandle(valuetype [mscorlib]System.RuntimeTypeHandle)')
+    out.append('    ldstr "_items"')
+    out.append('    ldc.i4 36')
+    out.append('    callvirt instance class [mscorlib]System.Reflection.FieldInfo [mscorlib]System.Type::GetField(string, valuetype [mscorlib]System.Reflection.BindingFlags)')
+    ctx.compile_expr(args[0], scope, out, 'object', ctx)
+    out.append('    callvirt instance object [mscorlib]System.Reflection.FieldInfo::GetValue(object)')
+    out.append('    castclass float64[]')
+    out.append('    stloc ' + arr)
+    out.append('    ldloc ' + arr)
+    out.append('    ldc.i4.0')
+    out.append('    ldelema float64')
+    out.append('    conv.i')
+    out.append('    conv.i8')
+
+
+def _push_write_f64_raw(args: "list[TkvNode]", scope: "Scope", out: "list[str]",
+                        dtype: "str", ctx: "Ctx"):
+    if len(args) != 3:
+        raise SyntaxError("il_codegen: write_f64_raw(p, off, v) can 3 tham so")
+    ctx.compile_expr(args[0], scope, out, 'i64', ctx)
+    ctx.compile_expr(args[1], scope, out, 'i32', ctx)
+    out.append('    conv.i8')
+    out.append('    ldc.i8 8')
+    out.append('    mul')
+    out.append('    add')
+    out.append('    conv.i')
+    ctx.compile_expr(args[2], scope, out, 'f64', ctx)
+    out.append('    stind.r8')
+    out.append('    ldc.i8 0')
+
+
+# 2026-11-30: raw double load from a pinned List<float64> backing array.
+def _push_read_f64_raw(args: "list[TkvNode]", scope: "Scope", out: "list[str]",
+                       dtype: "str", ctx: "Ctx"):
+    if len(args) != 2:
+        raise SyntaxError("il_codegen: read_f64_raw(p, off) can 2 tham so")
+    ctx.compile_expr(args[0], scope, out, 'i64', ctx)
+    ctx.compile_expr(args[1], scope, out, 'i32', ctx)
+    out.append('    conv.i8')
+    out.append('    ldc.i8 8')
+    out.append('    mul')
+    out.append('    add')
+    out.append('    conv.i')
+    out.append('    ldind.r8')
+
+
+# 2026-11-30: read a file into a managed byte[] and return a raw pointer to
+# element 0. Avoids both the List<byte> copy and Marshal.Copy to unmanaged.
+def _push_path_read_bytes_raw(args: "list[TkvNode]", scope: "Scope", out: "list[str]",
+                              dtype: "str", ctx: "Ctx"):
+    if len(args) != 1:
+        raise SyntaxError("il_codegen: path_read_bytes_raw(p) can 1 tham so")
+    b = len(ctx.locals_decl)
+    nm = '__prraw' + str(b)
+    ctx.locals_decl.append((nm, TypeAnn('i32', 'u8array')))
+    ctx.compile_expr(args[0], scope, out, 'str', ctx)
+    out.append('    call uint8[] [mscorlib]System.IO.File::ReadAllBytes(string)')
+    out.append('    stloc ' + nm)
+    out.append('    ldloc ' + nm)
+    out.append('    ldc.i4.0')
+    out.append('    ldelema uint8')
+    out.append('    conv.i')
+    out.append('    conv.i8')
+
+
+# 2026-11-30: create a List<float64> with Count=n without n Appends.
+def _push_f64_list_n(args: "list[TkvNode]", scope: "Scope", out: "list[str]",
+                     dtype: "str", ctx: "Ctx"):
+    if len(args) != 1:
+        raise SyntaxError("il_codegen: f64_list_n(n) can 1 tham so")
+    b = len(ctx.locals_decl)
+    lst = '__fln_lst' + str(b)
+    num = '__fln_n' + str(b + 1)
+    ctx.locals_decl.append((lst, TypeAnn('f64', 'list')))
+    ctx.locals_decl.append((num, TypeAnn('i32', None)))
+    ctx.compile_expr(args[0], scope, out, 'i32', ctx)
+    out.append('    stloc ' + num)
+    out.append('    ldloc ' + num)
+    out.append('    newobj instance void class [mscorlib]System.Collections.Generic.List`1<float64>::.ctor(int32)')
+    out.append('    stloc ' + lst)
+    out.append('    ldtoken class [mscorlib]System.Collections.Generic.List`1<float64>')
+    out.append('    call class [mscorlib]System.Type [mscorlib]System.Type::GetTypeFromHandle(valuetype [mscorlib]System.RuntimeTypeHandle)')
+    out.append('    ldstr "_size"')
+    out.append('    ldc.i4 36')
+    out.append('    callvirt instance class [mscorlib]System.Reflection.FieldInfo [mscorlib]System.Type::GetField(string, valuetype [mscorlib]System.Reflection.BindingFlags)')
+    out.append('    ldloc ' + lst)
+    out.append('    ldloc ' + num)
+    out.append('    box [mscorlib]System.Int32')
+    out.append('    callvirt instance void [mscorlib]System.Reflection.FieldInfo::SetValue(object, object)')
+    out.append('    ldloc ' + lst)
+
+
 def bootstrap_file_io(reg: "Registry"):
     """Dang ky cua module nay - P6: KHONG chay luc import.
 
@@ -371,3 +817,32 @@ def bootstrap_file_io(reg: "Registry"):
     register_expr_method(reg, 'file', 'readline', compile_file_readline, return_dtype='str')
     register_expr_builtin(reg, 'read_file', compile_read_file, 'str')
     register_expr_builtin(reg, 'file_exists', compile_file_exists, 'i32')
+    register_expr_builtin(reg, 'type_array1', _push_type_array1, 'array[TypeObj]')
+    register_expr_builtin(reg, 'ldf32', _push_ldf32, 'f64')
+    register_expr_builtin(reg, 'f64_list_n', _push_f64_list_n, 'list[f64]',
+                          return_ta=TypeAnn('f64', 'list'),
+                          return_ta_dtype='f64', return_ta_shape='list')
+    register_expr_builtin(reg, 'path_read_bytes_raw', _push_path_read_bytes_raw, 'i64')
+    register_expr_builtin(reg, 'read_f64_raw', _push_read_f64_raw, 'f64')
+    register_expr_builtin(reg, 'list_raw_ptr', _push_list_raw_ptr, 'i64')
+    register_expr_builtin(reg, 'write_f64_raw', _push_write_f64_raw, 'i64')
+    register_expr_builtin(reg, 'f64_zeros', _push_f64_zeros, 'list[f64]',
+                          return_ta=TypeAnn('f64', 'list'),
+                          return_ta_dtype='f64', return_ta_shape='list')
+    register_expr_builtin(reg, 'img_set', _push_img_set, 'i32')
+    register_expr_builtin(reg, 'f32buf_list', _push_f32buf_list, 'list[f64]',
+                          return_ta=TypeAnn('f64', 'list'),
+                          return_ta_dtype='f64', return_ta_shape='list')
+    register_expr_builtin(reg, 'stf32', _push_stf32, 'i32')
+    register_assign_rhs_parser(reg, 'path_read_bytes', try_rhs_path_read_bytes)
+    register_first_pass_walk(reg, 'assign_path_read_bytes', fpw_path_read_bytes)
+    register_stmt_codegen(reg, 'assign_path_read_bytes', codegen_path_read_bytes)
+    register_assign_rhs_parser(reg, 'path_read_bytes_b', try_rhs_path_read_bytes_b)
+    register_first_pass_walk(reg, 'assign_path_read_bytes_b', fpw_path_read_bytes_b)
+    register_stmt_codegen(reg, 'assign_path_read_bytes_b', codegen_path_read_bytes_b)
+    register_assign_rhs_parser(reg, 'path_read_bytes_ptr', try_rhs_path_read_bytes_ptr)
+    register_first_pass_walk(reg, 'assign_path_read_bytes_ptr', fpw_path_read_bytes_ptr)
+    register_stmt_codegen(reg, 'assign_path_read_bytes_ptr', codegen_path_read_bytes_ptr)
+    register_assign_rhs_parser(reg, 'f32buf_to_f64', try_rhs_f32buf_to_f64)
+    register_first_pass_walk(reg, 'assign_f32buf_to_f64', fpw_f32buf_to_f64)
+    register_stmt_codegen(reg, 'assign_f32buf_to_f64', codegen_f32buf_to_f64)

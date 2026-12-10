@@ -1,0 +1,38 @@
+# -*- coding: utf-8 -*-
+# Khoa loi suy kieu container long nhau (2026-11-29).
+# `outer.append(make_inner())` voi make_inner() tra `list[i32]` truoc day
+# khien `outer` bi suy thanh list[i32] (leaf) -> `row = outer[0]` co dtype
+# 'i32' -> len(row)/row.append() bao sai kieu hoac AccessViolation.
+# Da sua `find_first_append_elem_ta` (lay TypeAnn DAY DU tu func_table) va
+# `_infer_dtype` tag 'index' (tra ta_to_spec(elem_ta) cho container long nhau).
+__tkv_import__ = ["tkv_test_lib"]
+
+
+def make_inner() -> "list[i32]":
+    xs = []
+    return xs
+
+
+def run() -> "i32":
+    total = 0
+    tested = 0
+
+    grid = []
+    grid.append(make_inner())
+    grid.append(make_inner())
+
+    row = grid[0]
+    row.append(7)
+    other = grid[1]
+    other.append(9)
+
+    tested = tested + 1
+    total = total + check("nested_append_len", str(len(grid)), "2")
+    tested = tested + 1
+    total = total + check("nested_append_row_len", str(len(row)), "1")
+    tested = tested + 1
+    total = total + check("nested_append_row_val", str(grid[0][0]), "7")
+    tested = tested + 1
+    total = total + check("nested_append_other_val", str(grid[1][0]), "9")
+
+    return test_summary("nested_list_append_call_test", total, tested)

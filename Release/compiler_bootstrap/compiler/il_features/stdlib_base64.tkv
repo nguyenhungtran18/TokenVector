@@ -54,6 +54,32 @@ def _push_base64_decode(args: "list[TkvNode]", scope: "Scope", out: "list[str]",
     out.append('    callvirt instance string [mscorlib]System.Text.Encoding::GetString(uint8[])')
 
 
+# 2026-11-29: byte-safe variants. `base64_encode/decode` use UTF-8, so a
+# string containing U+0080..U+00FF (one char per arbitrary byte) is re-encoded
+# to 2 bytes and does NOT round-trip. Latin-1 maps U+0000..U+00FF <-> byte
+# exactly, which is what binary codec bridges need.
+def _push_base64_encode_latin1(args: "list[TkvNode]", scope: "Scope", out: "list[str]", dtype: "str", ctx: "Ctx"):
+    # Encoding.Latin1 getter is inaccessible to dynamically emitted code on
+    # this runtime (MethodAccessException). GetEncoding(28591) is the same
+    # ISO-8859-1 code page and is fully public.
+    out.append('    ldc.i4 28591')
+    out.append('    call class [mscorlib]System.Text.Encoding [mscorlib]System.Text.Encoding::GetEncoding(int32)')
+    ctx.compile_expr(args[0], scope, out, 'str', ctx)
+    out.append('    callvirt instance uint8[] [mscorlib]System.Text.Encoding::GetBytes(string)')
+    out.append('    call string [mscorlib]System.Convert::ToBase64String(uint8[])')
+
+
+def _push_base64_decode_latin1(args: "list[TkvNode]", scope: "Scope", out: "list[str]", dtype: "str", ctx: "Ctx"):
+    # Encoding.Latin1 getter is inaccessible to dynamically emitted code on
+    # this runtime (MethodAccessException). GetEncoding(28591) is the same
+    # ISO-8859-1 code page and is fully public.
+    out.append('    ldc.i4 28591')
+    out.append('    call class [mscorlib]System.Text.Encoding [mscorlib]System.Text.Encoding::GetEncoding(int32)')
+    ctx.compile_expr(args[0], scope, out, 'str', ctx)
+    out.append('    call uint8[] [mscorlib]System.Convert::FromBase64String(string)')
+    out.append('    callvirt instance string [mscorlib]System.Text.Encoding::GetString(uint8[])')
+
+
 def try_rhs_base64_decode(rhs: "str", name: "str", known_shapes: "dict[str,str]") -> "i32":
     m = _B64_DEC_RE.match(rhs.strip())
     if not m:
@@ -86,3 +112,5 @@ def bootstrap_stdlib_base64(reg: "Registry"):
     register_first_pass_walk(reg, 'assign_base64_decode', fpw_base64_decode)
     register_stmt_codegen(reg, 'assign_base64_decode', codegen_base64_decode)
     register_expr_builtin(reg, 'base64_decode', _push_base64_decode, 'str')
+    register_expr_builtin(reg, 'base64_encode_latin1', _push_base64_encode_latin1, 'str')
+    register_expr_builtin(reg, 'base64_decode_latin1', _push_base64_decode_latin1, 'str')
