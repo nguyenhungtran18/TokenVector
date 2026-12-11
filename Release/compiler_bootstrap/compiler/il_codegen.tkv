@@ -1293,7 +1293,7 @@ def _infer_dtype(reg: "Registry", node: "TkvNode", scope: "Scope", func_table: "
             return 'i32'
         if name == 'pow':
             return None
-        if name in ('math_pi', 'math_e'):
+        if name in ('math_pi', 'math_e', 'hypot', 'atan2', 'atan', 'asin', 'acos', 'tan', 'sinh', 'cosh', 'log10'):
             return 'f64'
         if name == 'math_gcd':
             return None
