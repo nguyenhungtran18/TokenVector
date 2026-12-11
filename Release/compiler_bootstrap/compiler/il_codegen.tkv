@@ -720,6 +720,16 @@ def _walk_intdiv_nodes(node: "TkvNode") -> "list[TkvNode]":
         for el_node in ea_ds(node):
             for _yv in _walk_intdiv_nodes(el_node):
                 yield _yv
+    elif tag != 'lambda':
+        # MOI kind con lai (method_call_expr, attr_expr, slice, walrus,
+        # tuple_lit...): duyet tat ca node con - giong duong fallback cua
+        # _walk_ternaries_preorder. Truoc day cac kind nay bi bo sot ->
+        # '//'/'%' ben trong khong duoc cap temp o first-pass, pass 2 bao
+        # "khong di qua first-pass" (vd 'maker().get(a // 2)').
+        # lambda: than dich thanh method RIENG, khong cap temp o ham ngoai.
+        for child in con_nut(node):
+            for _yv in _walk_intdiv_nodes(child):
+                yield _yv
 
 
 
@@ -6820,10 +6830,25 @@ def _fp_collect_ternary_temps(wc: "WalkCtx", reg: "Registry", expr_node: "TkvNod
     for div_node in _walk_intdiv_nodes(expr_node):
         # '//' va '%' tren SO NGUYEN can 4 o nho de sinh dung ngu
         # nghia floor cua Python (2026-08-03) - xem compile_binop.
-        # Dtype suy tu chinh toan hang; khong suy duoc (tham chieu
-        # xuoi) thi bo qua, pass 2 se bao loi RO RANG.
-        d = (_infer_dtype(reg, eb_nut(div_node), wc.infer_scope, wc.func_table, wc.records, wc.record_methods) or
-             _infer_dtype(reg, ec_nut(div_node), wc.infer_scope, wc.func_table, wc.records, wc.record_methods))
+        # Dtype = hop cua 2 toan hang dung nhu pass 2 (operators.tkv
+        # _hop_kieu_so + fallback ve dtype ngu canh). Truoc day chi lay
+        # infer(ben trai) or infer(ben phai) va BO QUA khi khong phai
+        # i32/i64: cac toan hang 'int' (TkvInt) thi pass 2 di duong
+        # divmod_pow nen khong can temp (giu nguyen), NHUNG khi ca hai
+        # toan hang deu khong suy duoc (None: literal/goi ham la...) ma
+        # ngu canh o pass 2 la i32/i64 thi no di duong floor + can temp
+        # -> bao loi "khong di qua first-pass". Nay khi hop=None thi
+        # cap temp voi do rong cua ngu canh gan nhat thay duoc:
+        # wc.body_dtype neu la so nguyen co do rong, khong thi i32
+        # (chi so list la ngu canh i32 pho bien nhat). Duong float thi
+        # temp khong dung toi - thua slot vo hai.
+        dl = _infer_dtype(reg, eb_nut(div_node), wc.infer_scope, wc.func_table, wc.records, wc.record_methods)
+        dr = _infer_dtype(reg, ec_nut(div_node), wc.infer_scope, wc.func_table, wc.records, wc.record_methods)
+        d = _hop_kieu_so(dl, dr)
+        if d is None:
+            if ea_str(div_node) == '%' and (_contains_float_literal(eb_nut(div_node)) or _contains_float_literal(ec_nut(div_node))):
+                continue
+            d = wc.body_dtype if wc.body_dtype in _INT_DTYPES else 'i32'
         if d not in _INT_DTYPES:
             continue
         for suffix in ('a', 'b', 'q', 'r'):
