@@ -2064,7 +2064,7 @@ def _load_var_ref(name: "str", scope: "Scope", out: "list[str]"):
             _expr_num(mk2('num', o_str(str(gia_tri))), scope, out, ta.dtype, None)
         return
     if kind == 'local':
-        out.append(f'    ldloc.s {idx}')
+        out.append(f'    ldloc {idx}')
     elif kind == 'global':
         # Bien module-level GHI DUOC ('global x', 2026-08-11) - doc qua
         # '.field private static' cua class chuong trinh (xem Scope.
@@ -2078,7 +2078,7 @@ def _load_var_ref(name: "str", scope: "Scope", out: "list[str]"):
         # Local cua ham NGOAI bi bat - idx tro toi slot giu THAM CHIEU cell,
         # phai ldfld 'v' de lay GIA TRI scalar that (xem Scope docstring).
         cell_class = _cell_class_name(ta.dtype)
-        out.append(f'    ldloc.s {idx}')
+        out.append(f'    ldloc {idx}')
         out.append(f'    ldfld {IL_SCALAR[ta.dtype]} {cell_class}::v')
     elif kind == 'closure_field':
         # Doc 1 bien bi bat TU BEN TRONG than method cua closure - di qua
@@ -2098,9 +2098,9 @@ def _load_var_ref(name: "str", scope: "Scope", out: "list[str]"):
         il_t = _rb.il_t
         out.append('    ldarg.0')
         out.append(f'    ldfld {il_t} {closure_class}::{field_name}')
-    else:  # 'arg' hoac 'selfarg' - ca 2 deu dung ldarg.s (voi selfarg, gia
+    else:  # 'arg' hoac 'selfarg' - ca 2 deu dung ldarg (voi selfarg, gia
            # tri 'nap len' CHINH LA dia chi - xem _load_var_addr)
-        out.append(f'    ldarg.s {idx}')
+        out.append(f'    ldarg {idx}')
 
 
 def _load_boxed_cell_ref(name: "str", scope: "Scope", out: "list[str]"):
@@ -2123,7 +2123,7 @@ def _load_boxed_cell_ref(name: "str", scope: "Scope", out: "list[str]"):
     idx = _rb.idx
     ta = _rb.ta
     if kind == 'boxed':
-        out.append(f'    ldloc.s {idx}')
+        out.append(f'    ldloc {idx}')
     elif kind == 'closure_field':
         closure_class = _rb.closure_class
         field_name = _rb.field_name
@@ -2146,7 +2146,7 @@ def _load_var_addr(name: "str", scope: "Scope", out: "list[str]"):
     kind = _rb.kind
     idx = _rb.idx
     if kind == 'local':
-        out.append(f'    ldloca.s {idx}')
+        out.append(f'    ldloca {idx}')
     elif kind == 'global':
         raise SyntaxError(
             f"il_codegen: bien global '{name}' chua ho tro goi instance method/str() "
@@ -2154,12 +2154,12 @@ def _load_var_addr(name: "str", scope: "Scope", out: "list[str]"):
             f"doc/ghi don gian, khong ho tro nhu 1 local")
     elif kind == 'selfarg':
         # 'self' trong 1 instance method DA LA dia chi tu dau (kieu !T&,
-        # khong phai !T) - dung ldarg.s THANG (KHONG duoc ldarga.s lai,
+        # khong phai !T) - dung ldarg THANG (KHONG duoc ldarga lai,
         # se tao "dia chi cua dia chi" SAI) - da xac minh THAT bang
         # probe_record_method.il (Scale() dung ldarg.0 truc tiep).
-        out.append(f'    ldarg.s {idx}')
+        out.append(f'    ldarg {idx}')
     else:  # 'arg' thuong (tham so record TRUYEN THEO GIA TRI, khong phai self)
-        out.append(f'    ldarga.s {idx}')
+        out.append(f'    ldarga {idx}')
 
 
 _dem_bx: "i32" = 0
@@ -2176,7 +2176,7 @@ def _store_var(name: "str", scope: "Scope", out: "list[str]"):
     if kind == 'const':
         # BUG C1/C2 (2026-10-26, COMPILER_TEAM_REQUEST3 §4) - LAT PHONG CUOI.
         # Day la hang so cap module (khong co o nho, idx = -1): truoc day van
-        # rot xuong dong `stloc.s {idx}` cuoi cung -> IL assemble duoc ma CLR
+        # rot xuong dong `stloc {idx}` cuoi cung -> IL assemble duoc ma CLR
         # nem System.InvalidProgramException khi JIT, compile KHONG bao loi
         # (2 bug trong don #3 deu la truong hop nay). Duong dung da sua o
         # first-pass (_fp_declare_scalar/_khai_local - khai local MOI khi ham
@@ -2187,7 +2187,7 @@ def _store_var(name: "str", scope: "Scope", out: "list[str]"):
             f"trong pham vi nay. Hay doi ten local khac (khong trung ten hang so "
             f"cap module cua chuong trinh/ma import vao)")
     if kind == 'arg':
-        out.append(f'    starg.s {idx}')
+        out.append(f'    starg {idx}')
         return
     if kind == 'global':
         raise SyntaxError(
@@ -2202,13 +2202,13 @@ def _store_var(name: "str", scope: "Scope", out: "list[str]"):
         _dem_bx = _dem_bx + 1
         cc = _cell_class_name(_rb.ta.dtype)
         il_v = IL_SCALAR[_rb.ta.dtype]
-        out.append(f'    ldloc.s {idx}')
+        out.append(f'    ldloc {idx}')
         out.append(f'    brtrue bx_co_{_dem_bx}')
         out.append(f'    newobj instance void {cc}::.ctor({il_v})')
-        out.append(f'    stloc.s {idx}')
+        out.append(f'    stloc {idx}')
         out.append(f'    br bx_het_{_dem_bx}')
         out.append(f'  bx_co_{_dem_bx}:')
-        out.append(f'    ldloc.s {idx}')
+        out.append(f'    ldloc {idx}')
         out.append(f'    call void {cc}::SetR({il_v}, class {cc})')
         out.append(f'  bx_het_{_dem_bx}:')
         return
@@ -2219,7 +2219,7 @@ def _store_var(name: "str", scope: "Scope", out: "list[str]"):
         out.append(f'    ldfld class {cc} {_rb.closure_class}::{_rb.field_name}')
         out.append(f'    call void {cc}::SetR({il_v}, class {cc})')
         return
-    out.append(f'    stloc.s {idx}')
+    out.append(f'    stloc {idx}')
 
 
 _COMPARE_OPCODE: "dict[str, str]" = {'>': 'cgt', '<': 'clt', '==': 'ceq'}
@@ -2970,7 +2970,7 @@ def _gen_lambda_class_il(class_name_l: "str", nested_sig: "TkvSig", body_stmts: 
     lines.append('    call instance void [mscorlib]System.Object::.ctor()')
     for i, (name, _ta, fld_il) in enumerate(lam_bat):
         lines.append('    ldarg.0')
-        lines.append(f'    ldarg.s {i + 1}')
+        lines.append(f'    ldarg {i + 1}')
         lines.append(f'    stfld {fld_il} {class_name_l}::{_il_ident(name)}')
     lines.append('    ret')
     lines.append('  }')
@@ -3658,30 +3658,30 @@ def _ensure_class_round(ctx: "Ctx"):
         f'    call {bv} {bc}::Pow({bv}, int32)',
         f'    call {bv} {bc}::op_Multiply({bv}, {bv})', '    stloc.3',
         f'    call {bv} {bc}::get_One()', '    ldc.i4.0', '    ldloc.1', '    sub',
-        f'    call {bv} {bc}::op_LeftShift({bv}, int32)', '    stloc.s den',
-        '    ldloc.3', '    ldloc.s den', '    ldloca.s r',
-        f'    call {bv} {bc}::DivRem({bv}, {bv}, {bv}&)', '    stloc.s q',
-        '    ldloc.s r', '    ldc.i4.2', f'    call {bv} {bc}::op_Implicit(int32)',
-        f'    call {bv} {bc}::op_Multiply({bv}, {bv})', '    ldloc.s den',
-        f'    call int32 {bc}::Compare({bv}, {bv})', '    stloc.s c',
-        '    ldloc.s c', '    ldc.i4.0', '    bgt TKVRD_UP2',
-        '    ldloc.s c', '    brtrue TKVRD_NOUP',
-        '    ldloca.s q', f'    call instance bool {bc}::get_IsEven()', '    brtrue TKVRD_NOUP',
+        f'    call {bv} {bc}::op_LeftShift({bv}, int32)', '    stloc den',
+        '    ldloc.3', '    ldloc den', '    ldloca r',
+        f'    call {bv} {bc}::DivRem({bv}, {bv}, {bv}&)', '    stloc q',
+        '    ldloc r', '    ldc.i4.2', f'    call {bv} {bc}::op_Implicit(int32)',
+        f'    call {bv} {bc}::op_Multiply({bv}, {bv})', '    ldloc den',
+        f'    call int32 {bc}::Compare({bv}, {bv})', '    stloc c',
+        '    ldloc c', '    ldc.i4.0', '    bgt TKVRD_UP2',
+        '    ldloc c', '    brtrue TKVRD_NOUP',
+        '    ldloca q', f'    call instance bool {bc}::get_IsEven()', '    brtrue TKVRD_NOUP',
         '  TKVRD_UP2:',
-        '    ldloc.s q', f'    call {bv} {bc}::get_One()', f'    call {bv} {bc}::op_Addition({bv}, {bv})', '    stloc.s q',
+        '    ldloc q', f'    call {bv} {bc}::get_One()', f'    call {bv} {bc}::op_Addition({bv}, {bv})', '    stloc q',
         '  TKVRD_NOUP:',
-        '    ldloc.s q', f'    ldc.i8 9007199254740992', f'    call {bv} {bc}::op_Implicit(int64)',
+        '    ldloc q', f'    ldc.i8 9007199254740992', f'    call {bv} {bc}::op_Implicit(int64)',
         f'    call int32 {bc}::Compare({bv}, {bv})', '    ldc.i4.0', '    bge TKVRD_RAW',
-        '    ldloc.s q', f'    call int64 {bc}::op_Explicit({bv})', '    conv.r8', '    stloc.s res',
-        '    ldc.r8 1.0', '    stloc.s p', '    ldc.i4.0', '    stloc.s i',
-        '  TKVRD_P:', '    ldloc.s i', '    ldarg.1', '    bge TKVRD_PD',
-        '    ldloc.s p', '    ldc.r8 10.0', '    mul', '    stloc.s p',
-        '    ldloc.s i', '    ldc.i4.1', '    add', '    stloc.s i', '    br TKVRD_P',
+        '    ldloc q', f'    call int64 {bc}::op_Explicit({bv})', '    conv.r8', '    stloc res',
+        '    ldc.r8 1.0', '    stloc p', '    ldc.i4.0', '    stloc i',
+        '  TKVRD_P:', '    ldloc i', '    ldarg.1', '    bge TKVRD_PD',
+        '    ldloc p', '    ldc.r8 10.0', '    mul', '    stloc p',
+        '    ldloc i', '    ldc.i4.1', '    add', '    stloc i', '    br TKVRD_P',
         '  TKVRD_PD:',
-        '    ldloc.s res', '    ldloc.s p', '    div', '    stloc.s res',
+        '    ldloc res', '    ldloc p', '    div', '    stloc res',
         '    ldloc.0', '    ldc.i8 0', '    bge TKVRD_POS',
-        '    ldloc.s res', '    neg', '    ret',
-        '  TKVRD_POS:', '    ldloc.s res', '    ret',
+        '    ldloc res', '    neg', '    ret',
+        '  TKVRD_POS:', '    ldloc res', '    ret',
         '  TKVRD_MATH:',
         # n < 0 (round(1234.5, -2)): Math.Round(x, n) nem ngoai le - chia 10^-n, lam tron chan, nhan lai (2026-10-01)
         '    ldarg.0', '    ldc.r8 10.0', '    ldarg.1', '    neg', '    conv.r8', '    call float64 [mscorlib]System.Math::Pow(float64, float64)', '    div',
@@ -4685,13 +4685,13 @@ def _expr_ternary(node: "TkvNode", scope: "Scope", out: "list[str]", dtype: "str
     if not nat:
         nat = dtype
     _compile_expr(true_e, scope, out, nat, ctx)
-    out.append(f'    stloc.s {tmp_idx}')
+    out.append(f'    stloc {tmp_idx}')
     out.append(f'    br {end_lbl}')
     out.append(f'  {false_lbl}:')
     _compile_expr(false_e, scope, out, nat, ctx)
-    out.append(f'    stloc.s {tmp_idx}')
+    out.append(f'    stloc {tmp_idx}')
     out.append(f'  {end_lbl}:')
-    out.append(f'    ldloc.s {tmp_idx}')
+    out.append(f'    ldloc {tmp_idx}')
     _widen_if_needed(nat, dtype, out)
     return
 
@@ -6446,7 +6446,7 @@ def _fp_declare_scalar(wc: "WalkCtx", reg: "Registry", name: "str", rhs_node: "T
             # SO CAP MODULE ma chinh ham nay dang gan lai -> Python tao local MOI
             # (shadow hang so). Bo rang buoc const (idx = -1) khoi declared_names
             # de duong khai local phia duoi chay binh thuong: neu khong,
-            # _store_var doc binding const roi sinh `stloc.s -1` - IL van assemble
+            # _store_var doc binding const roi sinh `stloc -1` - IL van assemble
             # duoc nhung CLR nem System.InvalidProgramException khi JIT, compile
             # KHONG bao loi (2 bug C1/C2 trong don yeu cau #3).
             wc.declared_names.discard(name)
@@ -6696,19 +6696,19 @@ def _emit_container_coerce(arg_node: "TkvNode", arg_ta: "TypeAnn", param_ta: "Ty
     out.append('    pop')
     out.append('    br ' + end_lbl)
     out.append('  ' + has_lbl + ':')
-    out.append('    stloc.s ' + str(src_idx))
+    out.append('    stloc ' + str(src_idx))
     out.append('    newobj instance void ' + dst_il + '::.ctor()')
-    out.append('    stloc.s ' + str(out_idx))
+    out.append('    stloc ' + str(out_idx))
     out.append('    ldc.i4.0')
-    out.append('    stloc.s ' + str(i_idx))
+    out.append('    stloc ' + str(i_idx))
     out.append('  ' + top_lbl + ':')
-    out.append('    ldloc.s ' + str(i_idx))
-    out.append('    ldloc.s ' + str(src_idx))
+    out.append('    ldloc ' + str(i_idx))
+    out.append('    ldloc ' + str(src_idx))
     out.append('    callvirt instance int32 ' + src_il + '::get_Count()')
     out.append('    bge ' + end_lbl)
-    out.append('    ldloc.s ' + str(out_idx))
-    out.append('    ldloc.s ' + str(src_idx))
-    out.append('    ldloc.s ' + str(i_idx))
+    out.append('    ldloc ' + str(out_idx))
+    out.append('    ldloc ' + str(src_idx))
+    out.append('    ldloc ' + str(i_idx))
     out.append('    callvirt instance !0 ' + src_il + '::get_Item(int32)')
     if src_dt == 'int':
         if dst_dt == 'i32':
@@ -6723,13 +6723,13 @@ def _emit_container_coerce(arg_node: "TkvNode", arg_ta: "TypeAnn", param_ta: "Ty
         out.append('    conv.i8')
         out.append('    call valuetype TkvInt TkvInt::FromI64(int64)')
     out.append('    callvirt instance void ' + dst_il + '::Add(!0)')
-    out.append('    ldloc.s ' + str(i_idx))
+    out.append('    ldloc ' + str(i_idx))
     out.append('    ldc.i4.1')
     out.append('    add')
-    out.append('    stloc.s ' + str(i_idx))
+    out.append('    stloc ' + str(i_idx))
     out.append('    br ' + top_lbl)
     out.append('  ' + end_lbl + ':')
-    out.append('    ldloc.s ' + str(out_idx))
+    out.append('    ldloc ' + str(out_idx))
     return 1
 
 
@@ -6951,7 +6951,7 @@ def _khai_local(declared_names: "set[str]", locals_decl: "list[(str,TypeAnn)]", 
         # BUG C1/C2 (2026-10-26, COMPILER_TEAM_REQUEST3 §4): gan lai ten HANG
         # SO CAP MODULE trong chinh ham nay -> Python tao local MOI (shadow).
         # Bo rang buoc const (idx=-1) khoi declared_names de duong khai local
-        # binh thuong duoc chay - neu khong, _store_var sinh `stloc.s -1` ->
+        # binh thuong duoc chay - neu khong, _store_var sinh `stloc -1` ->
         # CLR nem InvalidProgramException ma compile KHONG bao loi.
         declared_names.discard(name)
         shadow_ok.discard(name)
@@ -7717,9 +7717,9 @@ def _stmt_assign_scalar(stmt: "i32", scope: "Scope", body: "list[str]", body_dty
             initialized.add(name)
             _compile_expr(lay_nut(stmt, 'rhs_node'), scope, body, var_ta.dtype, ctx)
             body.append(f'    newobj instance void {cell_class}::.ctor({IL_SCALAR[var_ta.dtype]})')
-            body.append(f'    stloc.s {idx}')
+            body.append(f'    stloc {idx}')
         else:
-            body.append(f'    ldloc.s {idx}')
+            body.append(f'    ldloc {idx}')
             _compile_expr(lay_nut(stmt, 'rhs_node'), scope, body, var_ta.dtype, ctx)
             body.append(f'    stfld {IL_SCALAR[var_ta.dtype]} {cell_class}::v')
         return
@@ -8223,7 +8223,7 @@ def gen_record_types(reg: "Registry", records: "dict[str,list[(str,TkvTypeAnn)]]
             base_fields_il = ', '.join([f'{_field_il_type(fd, records)} {_il_ident(ten_tr)}'
                                         for ten_tr, fd in base_ctor_fields])
             for i in range(len(base_ctor_fields)):
-                out.append(f'    ldarg.s {i + 1}')
+                out.append(f'    ldarg {i + 1}')
             out.append(f'    call instance void {base_name}::.ctor({base_fields_il})')
         else:
             out.append('    call instance void [mscorlib]System.Object::.ctor()')
@@ -8238,7 +8238,7 @@ def gen_record_types(reg: "Registry", records: "dict[str,list[(str,TkvTypeAnn)]]
             if ten_tr not in own_ctor_names:
                 continue
             out.append('    ldarg.0')
-            out.append(f'    ldarg.s {i + 1}')
+            out.append(f'    ldarg {i + 1}')
             out.append(f'    stfld {_field_il_type(fd, records)} {name}::{_il_ident(ten_tr)}')
         for ten_tr, fd in own_fields:
             if not _is_container_field(fd):
@@ -8418,9 +8418,9 @@ def _box_tham_so(sig: "TkvSig", param_idx_base: "i32", boxed_names: "set[str]", 
             continue
         rb = scope.tra(p.name)
         cell_class = _cell_class_name(rb.ta.dtype)
-        body.append(f'    ldarg.s {i + param_idx_base}')
+        body.append(f'    ldarg {i + param_idx_base}')
         body.append(f'    newobj instance void {cell_class}::.ctor({IL_SCALAR[rb.ta.dtype]})')
-        body.append(f'    stloc.s {rb.idx}')
+        body.append(f'    stloc {rb.idx}')
         ctx.boxed_initialized.add(p.name)
 
 
@@ -8746,7 +8746,7 @@ def gen_il_function(reg: "Registry", sig: "TkvSig", body_lines: "list[str]", wit
 
     # BUG C1/C2 (2026-10-26, COMPILER_TEAM_REQUEST3 §4): tinh tap ten HANG SO
     # CAP MODULE ma chinh ham nay gan lai -> phai khai local MOI (Python shadow)
-    # chu khong dung rang buoc const idx=-1 (mau `stloc.s -1` -> CLR nem
+    # chu khong dung rang buoc const idx=-1 (mau `stloc -1` -> CLR nem
     # InvalidProgramException ma compile KHONG bao loi). Loai tham so (van
     # starg) va ten bi closure bat (van ghi cell) - chi hang so thuong bi at
     # ten moi tao local. `global X` khong nam trong _const_tas (do la bien
@@ -9166,14 +9166,14 @@ def gen_il_generator_function(reg: "Registry", sig: "TkvSig", body_lines: "list[
     move_next = []
     move_next.append('    ldarg.0')
     move_next.append(f'    ldfld int32 {gen_class}::__state')
-    move_next.append(f'    stloc.s {state_copy_idx}')
+    move_next.append(f'    stloc {state_copy_idx}')
     for name, ta in field_vars:
         idx = scope.tra(name).idx
         il_t = il_type_str(ta, records)
         move_next.append('    ldarg.0')
         move_next.append(f'    ldfld {il_t} {gen_class}::{_il_ident(name)}')
-        move_next.append(f'    stloc.s {idx}')
-    move_next.append(f'    ldloc.s {state_copy_idx}')
+        move_next.append(f'    stloc {idx}')
+    move_next.append(f'    ldloc {state_copy_idx}')
     _dich_switch: "list[str]" = [body_start_lbl]
     _dich_switch.extend(gen_ctx.state_labels)
     switch_targets = ', '.join(_dich_switch)
@@ -9200,7 +9200,7 @@ def gen_il_generator_function(reg: "Registry", sig: "TkvSig", body_lines: "list[
     ctor_body = ['    ldarg.0', '    call instance void [mscorlib]System.Object::.ctor()']
     for i, p in enumerate(sig.params):
         ctor_body.append('    ldarg.0')
-        ctor_body.append(f'    ldarg.s {i + 1}')
+        ctor_body.append(f'    ldarg {i + 1}')
         ctor_body.append(f'    stfld {il_type_str(p.type_ann, None)} {gen_class}::{_il_ident(p.name)}')
     ctor_body.append('    ldarg.0')
     ctor_body.append('    ldc.i4.0')
@@ -9284,7 +9284,7 @@ def gen_il_generator_function(reg: "Registry", sig: "TkvSig", body_lines: "list[
     # can dung bang so tham so - generator >= 9 tham so tran hang so 8 cu.
     wrapper.append(f'    .maxstack {max(8, len(sig.params) + 8)}')
     for i in range(len(sig.params)):
-        wrapper.append(f'    ldarg.s {i}')
+        wrapper.append(f'    ldarg {i}')
     wrapper.append(f'    newobj instance void {gen_class}::.ctor({wrapper_ctor_args})')
     wrapper.append('    ret')
     wrapper.append('  }')

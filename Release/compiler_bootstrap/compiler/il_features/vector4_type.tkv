@@ -372,13 +372,13 @@ def push_v_hsum4(args: "list[TkvNode]", scope: "Scope", out: "list[str]", dtype:
     if len(args) != 1:
         raise SyntaxError("il_codegen: v_hsum4(v) chi nhan 1 tham so")
     ctx.compile_expr(args[0], scope, out, 'f32x4', ctx)
-    out.append(f'    stloc.s {SCRATCH_H4}')
+    out.append(f'    stloc {SCRATCH_H4}')
     # `add` phai nam GIUA hai lenh nap, khong phai sau moi lenh nap. Ban
     # dau tien emit `add` ngay sau ldfld X -> stack chi con 1 toan hang ->
     # InvalidProgramException luc chay (bat duoc nho day). Chi them `add`
     # TU LAN NHAI troi.
     for i in range(4):
-        out.append(f'    ldloca.s {SCRATCH_H4}')
+        out.append(f'    ldloca {SCRATCH_H4}')
         out.append(f'    ldfld float32 {VEC4_CLASS}::{_VEC4_LANES[i]}')
         if i > 0:
             out.append('    add')

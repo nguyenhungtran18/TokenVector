@@ -39,25 +39,25 @@ def _gen_ipow_class_il() -> "list[str]":
         '    .maxstack 8',
         '    .locals init (int64 r, int64 bb, int64 ee)',
         '    ldarg.1', '    ldc.i8 0', '    blt IPOW_NEG',
-        '    ldc.i8 1', '    stloc.s r',
-        '    ldarg.0', '    stloc.s bb',
-        '    ldarg.1', '    stloc.s ee',
+        '    ldc.i8 1', '    stloc r',
+        '    ldarg.0', '    stloc bb',
+        '    ldarg.1', '    stloc ee',
         '  IPOW_LOOP:',
-        '    ldloc.s ee', '    ldc.i8 0', '    ble IPOW_DONE',
+        '    ldloc ee', '    ldc.i8 0', '    ble IPOW_DONE',
         # bit thap cua so mu == 1 -> nhan ket qua voi luy thua hien tai
-        '    ldloc.s ee', '    ldc.i8 1', '    and',
+        '    ldloc ee', '    ldc.i8 1', '    and',
         '    ldc.i8 0', '    beq IPOW_SQ',
-        '    ldloc.s r', '    ldloc.s bb', '    mul.ovf', '    stloc.s r',
+        '    ldloc r', '    ldloc bb', '    mul.ovf', '    stloc r',
         '  IPOW_SQ:',
-        '    ldloc.s ee', '    ldc.i4.1', '    shr', '    stloc.s ee',
+        '    ldloc ee', '    ldc.i4.1', '    shr', '    stloc ee',
         # Thoat TRUOC khi binh phuong not: vong cuoi khong can binh phuong
         # nua, va lam thua se nem OverflowException GIA (vd 3**40 dung ra
         # phai bao tran o phep nhan ket qua, khong phai o co so).
-        '    ldloc.s ee', '    ldc.i8 0', '    ble IPOW_DONE',
-        '    ldloc.s bb', '    ldloc.s bb', '    mul.ovf', '    stloc.s bb',
+        '    ldloc ee', '    ldc.i8 0', '    ble IPOW_DONE',
+        '    ldloc bb', '    ldloc bb', '    mul.ovf', '    stloc bb',
         '    br IPOW_LOOP',
         '  IPOW_DONE:',
-        '    ldloc.s r', '    ret',
+        '    ldloc r', '    ret',
         '  IPOW_NEG:',
         '    ldstr "so nguyen ** so mu am tra ve float trong Python '
         '(2 ** -1 == 0.5) - doi ve f64 truoc khi luy thua."',
@@ -97,16 +97,16 @@ def _gen_gcd_class_il() -> "list[str]":
         '    .maxstack 8',
         '    .locals init (int64 t)',
         '    ldarg.0', '    ldc.i8 0', '    bge GCD_A_OK',
-        '    ldarg.0', '    neg', '    starg.s 0',
+        '    ldarg.0', '    neg', '    starg 0',
         '  GCD_A_OK:',
         '    ldarg.1', '    ldc.i8 0', '    bge GCD_B_OK',
-        '    ldarg.1', '    neg', '    starg.s 1',
+        '    ldarg.1', '    neg', '    starg 1',
         '  GCD_B_OK:',
         '  GCD_LOOP:',
         '    ldarg.1', '    ldc.i8 0', '    beq GCD_DONE',
-        '    ldarg.1', '    stloc.s t',
-        '    ldarg.0', '    ldarg.1', '    rem', '    starg.s 1',
-        '    ldloc.s t', '    starg.s 0',
+        '    ldarg.1', '    stloc t',
+        '    ldarg.0', '    ldarg.1', '    rem', '    starg 1',
+        '    ldloc t', '    starg 0',
         '    br GCD_LOOP',
         '  GCD_DONE:',
         '    ldarg.0', '    ret',
@@ -266,15 +266,15 @@ def _gen_factorial_class_il() -> "list[str]":
         '    .maxstack 8',
         '    .locals init (int64 r, int64 i)',
         '    ldarg.0', '    ldc.i8 0', '    blt FACT_NEG',
-        '    ldc.i8 1', '    stloc.s r',
-        '    ldc.i8 1', '    stloc.s i',
+        '    ldc.i8 1', '    stloc r',
+        '    ldc.i8 1', '    stloc i',
         '  FACT_LOOP:',
-        '    ldloc.s i', '    ldarg.0', '    bgt FACT_DONE',
-        '    ldloc.s r', '    ldloc.s i', '    mul.ovf', '    stloc.s r',
-        '    ldloc.s i', '    ldc.i8 1', '    add', '    stloc.s i',
+        '    ldloc i', '    ldarg.0', '    bgt FACT_DONE',
+        '    ldloc r', '    ldloc i', '    mul.ovf', '    stloc r',
+        '    ldloc i', '    ldc.i8 1', '    add', '    stloc i',
         '    br FACT_LOOP',
         '  FACT_DONE:',
-        '    ldloc.s r', '    ret',
+        '    ldloc r', '    ret',
         '  FACT_NEG:',
         '    ldstr "factorial() khong dinh nghia cho so am"',
         '    newobj instance void [mscorlib]System.ArgumentException'
@@ -463,7 +463,7 @@ def _ensure_class_time(ctx: "Ctx"):
     c.append('    .locals init (valuetype [mscorlib]System.DateTime n)')
     c.append('    call valuetype [mscorlib]System.DateTime [mscorlib]System.DateTime::get_UtcNow()')
     c.append('    stloc.0')
-    c.append('    ldloca.s n')
+    c.append('    ldloca n')
     c.append('    call instance int64 [mscorlib]System.DateTime::get_Ticks()')
     c.append('    ldc.i8 621355968000000000')
     c.append('    sub')

@@ -121,7 +121,7 @@ def compile_str_method_center(node: "TkvNode", scope: "Scope", out: "list[str]",
 
     # fillc = 1 ky tu (default ' ') - tinh TRUOC, dung lai 2 lan.
     _push_fillchar(args, 1, scope, out, ctx)
-    out.append(f'    stloc.s {fillc_idx}')
+    out.append(f'    stloc {fillc_idx}')
 
     # total_pad = width - len(s) - luu vao local NGAY (khong dung 'dup'
     # tren stack qua branch - tranh loi verifier InvalidProgramException
@@ -130,22 +130,22 @@ def compile_str_method_center(node: "TkvNode", scope: "Scope", out: "list[str]",
     load_var_ref(obj_name, scope, out)
     out.append('    callvirt instance int32 [mscorlib]System.String::get_Length()')
     out.append('    sub')
-    out.append(f'    stloc.s {totalpad_idx}')
+    out.append(f'    stloc {totalpad_idx}')
 
-    out.append(f'    ldloc.s {totalpad_idx}')
+    out.append(f'    ldloc {totalpad_idx}')
     out.append('    ldc.i4.0')
     out.append(f'    ble {nopad_lbl}')
 
     # right_pad = total_pad / 2; left_pad = total_pad - right_pad (nhan
     # phan du - da xac nhan THAT phan du di ve TRAI, xem docstring).
-    out.append(f'    ldloc.s {totalpad_idx}')
+    out.append(f'    ldloc {totalpad_idx}')
     out.append('    ldc.i4.2')
     out.append('    div')
-    out.append(f'    stloc.s {leftpad_idx}')  # tam: leftpad_idx dang giu right_pad
-    out.append(f'    ldloc.s {totalpad_idx}')
-    out.append(f'    ldloc.s {leftpad_idx}')
+    out.append(f'    stloc {leftpad_idx}')  # tam: leftpad_idx dang giu right_pad
+    out.append(f'    ldloc {totalpad_idx}')
+    out.append(f'    ldloc {leftpad_idx}')
     out.append('    sub')
-    out.append(f'    stloc.s {leftpad_idx}')  # nay leftpad_idx = left_pad thuc su
+    out.append(f'    stloc {leftpad_idx}')  # nay leftpad_idx = left_pad thuc su
 
     # ket qua = s.PadLeft(len(s)+leftpad, fillc).PadRight(width, fillc)
     # CHU Y: PadLeft la instance method - can push 's' HAI LAN: 1 lan lam
@@ -156,12 +156,12 @@ def compile_str_method_center(node: "TkvNode", scope: "Scope", out: "list[str]",
     load_var_ref(obj_name, scope, out)
     load_var_ref(obj_name, scope, out)
     out.append('    callvirt instance int32 [mscorlib]System.String::get_Length()')
-    out.append(f'    ldloc.s {leftpad_idx}')
+    out.append(f'    ldloc {leftpad_idx}')
     out.append('    add')
-    out.append(f'    ldloc.s {fillc_idx}')
+    out.append(f'    ldloc {fillc_idx}')
     out.append('    callvirt instance string [mscorlib]System.String::PadLeft(int32, char)')
     compile_expr(args[0], scope, out, 'i32', ctx)
-    out.append(f'    ldloc.s {fillc_idx}')
+    out.append(f'    ldloc {fillc_idx}')
     out.append('    callvirt instance string [mscorlib]System.String::PadRight(int32, char)')
     out.append(f'    br {end_lbl}')
 

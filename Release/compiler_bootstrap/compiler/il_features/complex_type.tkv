@@ -91,7 +91,7 @@ def emit_to_str_complex(out: "list[str]", ctx: "Ctx"):
     chi bang TEN (khong qua scope: local nay duoc dat trong '.locals init'
     cua HAM chinh dang bien dich duoi dung ten nay, ilasm chap nhan tham
     chieu local theo ten giong het cach TkvInt/TkvStr's helper method tu
-    dung ten cuc bo cua chinh chung, vd 'ldloc.s r' trong int_type.py)."""
+    dung ten cuc bo cua chinh chung, vd 'ldloc r' trong int_type.py)."""
     _ensure_class_cplx_str(ctx)
     out.append('    call string TkvCplxStr::Str(valuetype ' + COMPLEX_CLASS + ')')
 
@@ -110,7 +110,7 @@ def _ensure_class_cplx_str(ctx: "Ctx"):
     L.append('  .method public static string Num(float64 x) cil managed')
     L.append('  {')
     L.append('    .maxstack 8')
-    L.append('    ldarga.s x')
+    L.append('    ldarga x')
     L.append('    ldstr "R"')
     L.append('    ' + inv)
     L.append('    call instance string [mscorlib]System.Double::ToString(string, class [mscorlib]System.IFormatProvider)')
@@ -120,10 +120,10 @@ def _ensure_class_cplx_str(ctx: "Ctx"):
     L.append('  {')
     L.append('    .maxstack 8')
     L.append('    .locals init (float64 re, float64 im)')
-    L.append('    ldarga.s c')
+    L.append('    ldarga c')
     L.append('    call instance float64 ' + COMPLEX_CLASS + '::get_Real()')
     L.append('    stloc.0')
-    L.append('    ldarga.s c')
+    L.append('    ldarga c')
     L.append('    call instance float64 ' + COMPLEX_CLASS + '::get_Imaginary()')
     L.append('    stloc.1')
     L.append('    ldloc.0')

@@ -388,35 +388,35 @@ def codegen_path_read_bytes(stmt: "i32", scope: "Scope", body: "list[str]",
     ii = scope.tra('__prb_i').idx
     ctx.compile_expr(lay_nut(stmt, 'arg_node'), scope, body, 'str', ctx)
     body.append('    call uint8[] [mscorlib]System.IO.File::ReadAllBytes(string)')
-    body.append(f'    stloc.s {bi}')
-    body.append(f'    ldloc.s {bi}')
+    body.append(f'    stloc {bi}')
+    body.append(f'    ldloc {bi}')
     body.append('    ldlen')
     body.append('    conv.i4')
-    body.append(f'    stloc.s {ni}')
+    body.append(f'    stloc {ni}')
     body.append('    newobj instance void class [mscorlib]System.Collections.Generic.List`1<int32>::.ctor()')
-    body.append(f'    stloc.s {li}')
+    body.append(f'    stloc {li}')
     body.append('    ldc.i4.0')
-    body.append(f'    stloc.s {ii}')
+    body.append(f'    stloc {ii}')
     ctx.label_counter[0] += 1
     n = ctx.label_counter[0]
     top = f'__prb_L{n}_top'
     end = f'__prb_L{n}_end'
     body.append(f'  {top}:')
-    body.append(f'    ldloc.s {ii}')
-    body.append(f'    ldloc.s {ni}')
+    body.append(f'    ldloc {ii}')
+    body.append(f'    ldloc {ni}')
     body.append(f'    bge {end}')
-    body.append(f'    ldloc.s {li}')
-    body.append(f'    ldloc.s {bi}')
-    body.append(f'    ldloc.s {ii}')
+    body.append(f'    ldloc {li}')
+    body.append(f'    ldloc {bi}')
+    body.append(f'    ldloc {ii}')
     body.append('    ldelem.u1')
     body.append('    callvirt instance void class [mscorlib]System.Collections.Generic.List`1<int32>::Add(!0)')
-    body.append(f'    ldloc.s {ii}')
+    body.append(f'    ldloc {ii}')
     body.append('    ldc.i4.1')
     body.append('    add')
-    body.append(f'    stloc.s {ii}')
+    body.append(f'    stloc {ii}')
     body.append(f'    br {top}')
     body.append(f'  {end}:')
-    body.append(f'    ldloc.s {li}')
+    body.append(f'    ldloc {li}')
     ctx.store_var(lay_str(stmt, 'name'), scope, body)
 
 
@@ -448,19 +448,19 @@ def codegen_path_read_bytes_b(stmt: "i32", scope: "Scope", body: "list[str]",
     li = scope.tra('__prbb_list').idx
     ctx.compile_expr(lay_nut(stmt, 'arg_node'), scope, body, 'str', ctx)
     body.append('    call uint8[] [mscorlib]System.IO.File::ReadAllBytes(string)')
-    body.append(f'    stloc.s {bi}')
+    body.append(f'    stloc {bi}')
     # List<byte>(capacity) + AddRange(byte[]) uses ICollection.CopyTo/memcpy;
     # the old List<byte>(IEnumerable<byte>) ctor enumerated 24.9M bytes one by
     # one (~1.6 ms for a 640x480 BMP, ~35 ms for 4K).
-    body.append(f'    ldloc.s {bi}')
+    body.append(f'    ldloc {bi}')
     body.append('    ldlen')
     body.append('    conv.i4')
     body.append('    newobj instance void ' + _U8_LIST + '::.ctor(int32)')
-    body.append(f'    stloc.s {li}')
-    body.append(f'    ldloc.s {li}')
-    body.append(f'    ldloc.s {bi}')
+    body.append(f'    stloc {li}')
+    body.append(f'    ldloc {li}')
+    body.append(f'    ldloc {bi}')
     body.append('    callvirt instance void ' + _U8_LIST + '::AddRange(' + _U8_ENUM + ')')
-    body.append(f'    ldloc.s {li}')
+    body.append(f'    ldloc {li}')
     ctx.store_var(lay_str(stmt, 'name'), scope, body)
 
 
@@ -490,20 +490,20 @@ def codegen_path_read_bytes_ptr(stmt: "i32", scope: "Scope", body: "list[str]",
     pi = scope.tra('__prbp_p').idx
     ctx.compile_expr(lay_nut(stmt, 'arg_node'), scope, body, 'str', ctx)
     body.append('    call uint8[] [mscorlib]System.IO.File::ReadAllBytes(string)')
-    body.append(f'    stloc.s {bi}')
-    body.append(f'    ldloc.s {bi}')
+    body.append(f'    stloc {bi}')
+    body.append(f'    ldloc {bi}')
     body.append('    ldlen')
     body.append('    conv.i4')
-    body.append(f'    stloc.s {ni}')
-    body.append(f'    ldloc.s {ni}')
+    body.append(f'    stloc {ni}')
+    body.append(f'    ldloc {ni}')
     body.append('    call native int [mscorlib]System.Runtime.InteropServices.Marshal::AllocHGlobal(int32)')
-    body.append(f'    stloc.s {pi}')
-    body.append(f'    ldloc.s {bi}')
+    body.append(f'    stloc {pi}')
+    body.append(f'    ldloc {bi}')
     body.append('    ldc.i4.0')
-    body.append(f'    ldloc.s {pi}')
-    body.append(f'    ldloc.s {ni}')
+    body.append(f'    ldloc {pi}')
+    body.append(f'    ldloc {ni}')
     body.append('    call void [mscorlib]System.Runtime.InteropServices.Marshal::Copy(uint8[], int32, native int, int32)')
-    body.append(f'    ldloc.s {pi}')
+    body.append(f'    ldloc {pi}')
     ctx.store_var(lay_str(stmt, 'name'), scope, body)
 
 
@@ -539,20 +539,20 @@ def codegen_f32buf_to_f64(stmt: "i32", scope: "Scope", body: "list[str]",
     n_node = parse_expr(parts[1].strip())
     idx = scope.tra('__f2d_i').idx
     body.append('    newobj instance void class [mscorlib]System.Collections.Generic.List`1<float64>::.ctor()')
-    body.append(f'    stloc.s {scope.tra(lay_str(stmt, "name")).idx}')
+    body.append(f'    stloc {scope.tra(lay_str(stmt, "name")).idx}')
     body.append('    ldc.i4.0')
-    body.append(f'    stloc.s {idx}')
+    body.append(f'    stloc {idx}')
     ctx.label_counter[0] += 1
     n = ctx.label_counter[0]
     top = f'__f2d_L{n}_top'
     end = f'__f2d_L{n}_end'
     body.append(f'  {top}:')
-    body.append(f'    ldloc.s {idx}')
+    body.append(f'    ldloc {idx}')
     ctx.compile_expr(n_node, scope, body, 'i32', ctx)
     body.append(f'    bge {end}')
-    body.append(f'    ldloc.s {scope.tra(lay_str(stmt, "name")).idx}')
+    body.append(f'    ldloc {scope.tra(lay_str(stmt, "name")).idx}')
     ctx.compile_expr(p_node, scope, body, 'i64', ctx)
-    body.append(f'    ldloc.s {idx}')
+    body.append(f'    ldloc {idx}')
     body.append('    ldc.i4.4')
     body.append('    mul')
     body.append('    conv.i')
@@ -560,13 +560,13 @@ def codegen_f32buf_to_f64(stmt: "i32", scope: "Scope", body: "list[str]",
     body.append('    ldind.r4')
     body.append('    conv.r8')
     body.append('    callvirt instance void class [mscorlib]System.Collections.Generic.List`1<float64>::Add(float64)')
-    body.append(f'    ldloc.s {idx}')
+    body.append(f'    ldloc {idx}')
     body.append('    ldc.i4.1')
     body.append('    add')
-    body.append(f'    stloc.s {idx}')
+    body.append(f'    stloc {idx}')
     body.append(f'    br {top}')
     body.append(f'  {end}:')
-    body.append(f'    ldloc.s {scope.tra(lay_str(stmt, "name")).idx}')
+    body.append(f'    ldloc {scope.tra(lay_str(stmt, "name")).idx}')
 
 
 # 2026-11-30: TRUE raw-array indexing. `read_f32` emits a call to a native

@@ -68,9 +68,9 @@ def _make_load(dtype: "str", il_type: "str", read_method: "str") -> "func(list[T
                     '(class [mscorlib]System.IO.Stream)')
         out.append('    dup')
         out.append(f'    callvirt instance {il_type} [mscorlib]System.IO.BinaryReader::{read_method}()')
-        out.append(f'    stloc.s {tmp_idx}')
+        out.append(f'    stloc {tmp_idx}')
         out.append('    callvirt instance void [mscorlib]System.IO.BinaryReader::Close()')
-        out.append(f'    ldloc.s {tmp_idx}')
+        out.append(f'    ldloc {tmp_idx}')
         if out_dtype:
             ctx.widen_if_needed(dtype, out_dtype, out)
     return _codegen

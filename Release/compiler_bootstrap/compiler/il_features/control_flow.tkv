@@ -263,7 +263,7 @@ def gen_il_guard_lines(sig: "TkvSig", label_prefix: "str", label_counter: "list[
         for dim_idx, dim_size in enumerate(ta.dims):
             label_counter[0] += 1
             lbl = f'{label_prefix}_guard_ok_{label_counter[0]}'
-            out.append(f'    ldarg.s {arg_idx}')
+            out.append(f'    ldarg {arg_idx}')
             out.append(f'    ldc.i4 {dim_idx}')
             out.append('    callvirt instance int32 [mscorlib]System.Array::GetLength(int32)')
             out.append(f'    ldc.i4 {dim_size}')
@@ -1233,7 +1233,7 @@ def _licm_reset():
 # HAY NGHEM: compiler tu bien dich chinh no. `gen_il_function` co
 #     for idx, p in enumerate(sig.params):
 #         scope.add_arg(p.name, idx + param_idx_base, p.type_ann)
-# `idx` bi nho sai => MOI tham so deu nhan idx 0 => sanh ra `ldarg.s 0` cho
+# `idx` bi nho sai => MOI tham so deu nhan idx 0 => sanh ra `ldarg 0` cho
 # TAT CA tham so khac 0. Do la mau truong hinh dung: bo nho mot bien MAU
 # (counter) ma thuc te bien doi moi vong la bug sai KET QUA, khong phai la
 # toan hoc sai.
@@ -4273,7 +4273,7 @@ def _emit_try_and_handlers(end_lbl: "str", stmt: "i32", scope: "Scope", body: "l
             # 'except E as e:' - luu doi tuong loi vao local 'e' thay
             # vi bo di, de than handler doc duoc field/method cua no.
             bind_idx = scope.tra(bind).idx
-            body.append(f'      stloc.s {bind_idx}')
+            body.append(f'      stloc {bind_idx}')
         ctx.try_depth = ctx.try_depth + 1
         ctx.in_except_handler = ctx.in_except_handler + 1
         codegen_stmts_fn(handler_body, scope, body, body_dtype, ctx, sig)

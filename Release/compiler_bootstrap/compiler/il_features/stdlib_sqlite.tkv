@@ -125,10 +125,10 @@ def push_db_open(args: "list[TkvNode]", scope: "Scope", out: "list[str]", dtype:
     _check_argc('db_open', args, 1)
     dbout_idx = scope.tra(f'__dbopen{nid(node)}_dbout').idx
     ctx.compile_expr(args[0], scope, out, 'str', ctx)
-    out.append(f'    ldloca.s {dbout_idx}')
+    out.append(f'    ldloca {dbout_idx}')
     out.append(f'    call int32 {_class_name_sqlite(ctx)}::__sqlite3_open(string, int64&)')
     out.append('    pop')
-    out.append(f'    ldloc.s {dbout_idx}')
+    out.append(f'    ldloc {dbout_idx}')
 
 
 def temps_db_exec(node: "TkvNode", ctx: "WalkCtx"):
@@ -142,12 +142,12 @@ def _push_prepare_step(args: "list[TkvNode]", scope: "Scope", out: "list[str]", 
     ctx.compile_expr(args[0], scope, out, 'i64', ctx)
     ctx.compile_expr(args[1], scope, out, 'str', ctx)
     out.append('    ldc.i4.m1')
-    out.append(f'    ldloca.s {stmt_idx}')
+    out.append(f'    ldloca {stmt_idx}')
     out.append('    ldc.i4.0')
     out.append('    conv.i8')
     out.append(f'    call int32 {class_name}::__sqlite3_prepare_v2(int64, string, int32, int64&, int64)')
     out.append('    pop')
-    out.append(f'    ldloc.s {stmt_idx}')
+    out.append(f'    ldloc {stmt_idx}')
     out.append(f'    call int32 {class_name}::__sqlite3_step(int64)')
 
 
@@ -156,7 +156,7 @@ def _push_finalize(out: "list[str]", ctx: "Ctx", stmt_idx: "i32"):
     gia tri do da duoc SAO CHEP ra khoi vung nho cua statement (PtrToStringAnsi
     tao chuoi .NET moi; column_int64 tra ve gia tri). ILASM chap nhan: 3 lenh
     nay day roi bo dung 1 gia tri, do sau stack truoc/sau khong doi."""
-    out.append(f'    ldloc.s {stmt_idx}')
+    out.append(f'    ldloc {stmt_idx}')
     out.append(f'    call int32 {_class_name_sqlite(ctx)}::__sqlite3_finalize(int64)')
     out.append('    pop')
 
@@ -178,7 +178,7 @@ def push_db_query_text(args: "list[TkvNode]", scope: "Scope", out: "list[str]", 
     stmt_idx = scope.tra(f'__dbqt{nid(node)}_stmt').idx
     rc_idx = scope.tra(f'__dbqt{nid(node)}_rc').idx
     _push_prepare_step(args, scope, out, ctx, stmt_idx)
-    out.append(f'    stloc.s {rc_idx}')
+    out.append(f'    stloc {rc_idx}')
 
     # Nhan DUY NHAT moi lan goi (giong nhom 2) - builtin nay gio goi duoc
     # NHIEU LAN trong cung 1 ham.
@@ -187,10 +187,10 @@ def push_db_query_text(args: "list[TkvNode]", scope: "Scope", out: "list[str]", 
     norow_lbl = f"{ctx.prefix}_dbqt{n}_norow"
     end_lbl = f"{ctx.prefix}_dbqt{n}_end"
 
-    out.append(f'    ldloc.s {rc_idx}')
+    out.append(f'    ldloc {rc_idx}')
     out.append('    ldc.i4 100')
     out.append(f'    bne.un {norow_lbl}')
-    out.append(f'    ldloc.s {stmt_idx}')
+    out.append(f'    ldloc {stmt_idx}')
     out.append('    ldc.i4.0')
     out.append(f'    call int64 {_class_name_sqlite(ctx)}::__sqlite3_column_text(int64, int32)')
     out.append('    conv.i')
@@ -212,17 +212,17 @@ def push_db_query_int(args: "list[TkvNode]", scope: "Scope", out: "list[str]", d
     stmt_idx = scope.tra(f'__dbqi{nid(node)}_stmt').idx
     rc_idx = scope.tra(f'__dbqi{nid(node)}_rc').idx
     _push_prepare_step(args, scope, out, ctx, stmt_idx)
-    out.append(f'    stloc.s {rc_idx}')
+    out.append(f'    stloc {rc_idx}')
 
     ctx.label_counter[0] += 1
     n = ctx.label_counter[0]
     norow_lbl = f"{ctx.prefix}_dbqi{n}_norow"
     end_lbl = f"{ctx.prefix}_dbqi{n}_end"
 
-    out.append(f'    ldloc.s {rc_idx}')
+    out.append(f'    ldloc {rc_idx}')
     out.append('    ldc.i4 100')
     out.append(f'    bne.un {norow_lbl}')
-    out.append(f'    ldloc.s {stmt_idx}')
+    out.append(f'    ldloc {stmt_idx}')
     out.append('    ldc.i4.0')
     out.append(f'    call int64 {_class_name_sqlite(ctx)}::__sqlite3_column_int64(int64, int32)')
     out.append(f'    br {end_lbl}')

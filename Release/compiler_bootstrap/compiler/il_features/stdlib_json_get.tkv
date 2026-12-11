@@ -54,19 +54,19 @@ def push_json_get_str(args: "list[TkvNode]", scope: "Scope", out: "list[str]", d
     out.append('    call string [mscorlib]System.String::Concat(string, string)')
     out.append('    ldstr "\\"\\s*:\\s*\\"([^\\"]*)\\""')
     out.append('    call string [mscorlib]System.String::Concat(string, string)')
-    out.append(f'    stloc.s {pattern_idx}')
+    out.append(f'    stloc {pattern_idx}')
 
     compile_expr(args[0], scope, out, 'str', ctx)
-    out.append(f'    ldloc.s {pattern_idx}')
+    out.append(f'    ldloc {pattern_idx}')
     out.append('    call class [System]System.Text.RegularExpressions.Match '
                '[System]System.Text.RegularExpressions.Regex::Match(string, string)')
-    out.append(f'    stloc.s {match_idx}')
+    out.append(f'    stloc {match_idx}')
 
-    out.append(f'    ldloc.s {match_idx}')
+    out.append(f'    ldloc {match_idx}')
     out.append('    callvirt instance bool [System]System.Text.RegularExpressions.Match::get_Success()')
     out.append(f'    brfalse {nomatch_lbl}')
 
-    out.append(f'    ldloc.s {match_idx}')
+    out.append(f'    ldloc {match_idx}')
     out.append('    callvirt instance class [System]System.Text.RegularExpressions.GroupCollection '
                '[System]System.Text.RegularExpressions.Match::get_Groups()')
     out.append('    ldc.i4.1')

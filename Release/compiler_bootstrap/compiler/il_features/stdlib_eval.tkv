@@ -137,11 +137,11 @@ def compile_eval_expr(args: "list[TkvNode]", scope: "Scope", out: "list[str]", d
     compile_expr = ctx.compile_expr
 
     out.append('    newobj instance void [System.Data]System.Data.DataTable::.ctor()')
-    out.append(f'    stloc.s {dt_idx}')
+    out.append(f'    stloc {dt_idx}')
 
     for a in kwargs:
         vname = ea_str(a)
-        out.append(f'    ldloc.s {dt_idx}')
+        out.append(f'    ldloc {dt_idx}')
         out.append('    callvirt instance class [System.Data]System.Data.DataColumnCollection '
                     '[System.Data]System.Data.DataTable::get_Columns()')
         out.append(f'    ldstr "{vname}"')
@@ -152,23 +152,23 @@ def compile_eval_expr(args: "list[TkvNode]", scope: "Scope", out: "list[str]", d
                     '[System.Data]System.Data.DataColumnCollection::Add(string, class [mscorlib]System.Type)')
         out.append('    pop')
 
-    out.append(f'    ldloc.s {dt_idx}')
+    out.append(f'    ldloc {dt_idx}')
     out.append('    callvirt instance class [System.Data]System.Data.DataRow '
                 '[System.Data]System.Data.DataTable::NewRow()')
-    out.append(f'    stloc.s {row_idx}')
+    out.append(f'    stloc {row_idx}')
 
     for a in kwargs:
         vname, vexpr = ea_str(a), eb_nut(a)
-        out.append(f'    ldloc.s {row_idx}')
+        out.append(f'    ldloc {row_idx}')
         out.append(f'    ldstr "{vname}"')
         compile_expr(vexpr, scope, out, 'f64', ctx)
         out.append('    box [mscorlib]System.Double')
         out.append('    callvirt instance void [System.Data]System.Data.DataRow::set_Item(string, object)')
 
-    out.append(f'    ldloc.s {dt_idx}')
+    out.append(f'    ldloc {dt_idx}')
     out.append('    callvirt instance class [System.Data]System.Data.DataRowCollection '
                 '[System.Data]System.Data.DataTable::get_Rows()')
-    out.append(f'    ldloc.s {row_idx}')
+    out.append(f'    ldloc {row_idx}')
     out.append('    callvirt instance void [System.Data]System.Data.DataRowCollection::Add('
                 'class [System.Data]System.Data.DataRow)')
 
@@ -177,7 +177,7 @@ def compile_eval_expr(args: "list[TkvNode]", scope: "Scope", out: "list[str]", d
     # dau file). Ten cot ket qua gan theo 'key' (id(args)) de KHONG bao gio
     # trung ten voi bien nguoi dung truyen vao qua keyword-argument.
     result_col = f'__evx_result_{key}'
-    out.append(f'    ldloc.s {dt_idx}')
+    out.append(f'    ldloc {dt_idx}')
     out.append('    callvirt instance class [System.Data]System.Data.DataColumnCollection '
                 '[System.Data]System.Data.DataTable::get_Columns()')
     out.append(f'    ldstr "{result_col}"')
@@ -190,7 +190,7 @@ def compile_eval_expr(args: "list[TkvNode]", scope: "Scope", out: "list[str]", d
                 'class [mscorlib]System.Type, string)')
     out.append('    pop')
 
-    out.append(f'    ldloc.s {row_idx}')
+    out.append(f'    ldloc {row_idx}')
     out.append(f'    ldstr "{result_col}"')
     out.append('    callvirt instance object [System.Data]System.Data.DataRow::get_Item(string)')
     out.append('    call class [mscorlib]System.Globalization.CultureInfo '

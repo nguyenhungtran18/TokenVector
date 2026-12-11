@@ -124,23 +124,23 @@ def compile_path_splitext(args: "list[TkvNode]", scope: "Scope", out: "list[str]
     ext_idx = scope.tra(f'__pse{nid(node)}_ext').idx
 
     compile_expr(args[0], scope, out, 'str', ctx)
-    out.append(f'    stloc.s {p_idx}')
+    out.append(f'    stloc {p_idx}')
 
-    out.append(f'    ldloc.s {p_idx}')
+    out.append(f'    ldloc {p_idx}')
     out.append('    call string [mscorlib]System.IO.Path::GetExtension(string)')
-    out.append(f'    stloc.s {ext_idx}')
+    out.append(f'    stloc {ext_idx}')
 
     # root = p.Substring(0, p.Length - ext.Length)
-    out.append(f'    ldloc.s {p_idx}')
+    out.append(f'    ldloc {p_idx}')
     out.append('    ldc.i4.0')
-    out.append(f'    ldloc.s {p_idx}')
+    out.append(f'    ldloc {p_idx}')
     out.append('    callvirt instance int32 [mscorlib]System.String::get_Length()')
-    out.append(f'    ldloc.s {ext_idx}')
+    out.append(f'    ldloc {ext_idx}')
     out.append('    callvirt instance int32 [mscorlib]System.String::get_Length()')
     out.append('    sub')
     out.append('    callvirt instance string [mscorlib]System.String::Substring(int32, int32)')
 
-    out.append(f'    ldloc.s {ext_idx}')
+    out.append(f'    ldloc {ext_idx}')
     out.append('    newobj instance void class '
                 '[mscorlib]System.Tuple`2<string, string>::.ctor(!0, !1)')
 
@@ -221,7 +221,7 @@ def _gen_normpath_class_il() -> "list[str]":
         # sep1 = new char[]{'\\'}
         '    ldc.i4.1', '    newarr [mscorlib]System.Char', '    dup',
         '    ldc.i4.0', '    ldc.i4.s 92', '    stelem.i2',
-        '    stloc.s sep1',
+        '    stloc sep1',
         # p = path.Replace('/', '\\')
         '    ldarg.0', '    ldc.i4.s 47', '    ldc.i4.s 92',
         '    callvirt instance string [mscorlib]System.String::Replace(char, char)',
@@ -254,78 +254,78 @@ def _gen_normpath_class_il() -> "list[str]":
         '    ldloc.1', '    ldstr "\\\\"',
         '    call string [mscorlib]System.String::Concat(string, string)',
         '    stloc.1',
-        '    ldloc.2', '    ldloc.s sep1',
+        '    ldloc.2', '    ldloc sep1',
         '    callvirt instance string [mscorlib]System.String::TrimStart(char[])',
         '    stloc.2',
         '  NP_SKIPABS:',
         # comps = new List<string>(rest.Split(sep1))
-        '    ldloc.2', '    ldloc.s sep1',
+        '    ldloc.2', '    ldloc sep1',
         '    callvirt instance string[] [mscorlib]System.String::Split(char[])',
         '    newobj instance void class [mscorlib]System.Collections.Generic.List`1<string>'
         '::.ctor(class [mscorlib]System.Collections.Generic.IEnumerable`1<!0>)',
-        '    stloc.s comps',
-        '    ldc.i4.0', '    stloc.s i',
+        '    stloc comps',
+        '    ldc.i4.0', '    stloc i',
         '  NP_LOOP:',
-        '    ldloc.s i', '    ldloc.s comps',
+        '    ldloc i', '    ldloc comps',
         '    callvirt instance int32 class '
         '[mscorlib]System.Collections.Generic.List`1<string>::get_Count()',
         '    bge NP_DONE',
-        '    ldloc.s comps', '    ldloc.s i',
+        '    ldloc comps', '    ldloc i',
         '    callvirt instance !0 class '
         '[mscorlib]System.Collections.Generic.List`1<string>::get_Item(int32)',
-        '    stloc.s c',
-        '    ldloc.s c', '    callvirt instance int32 [mscorlib]System.String::get_Length()',
+        '    stloc c',
+        '    ldloc c', '    callvirt instance int32 [mscorlib]System.String::get_Length()',
         '    brfalse NP_REMOVE_CUR',
-        '    ldloc.s c', '    ldstr "."',
+        '    ldloc c', '    ldstr "."',
         '    call bool [mscorlib]System.String::op_Equality(string, string)',
         '    brtrue NP_REMOVE_CUR',
-        '    ldloc.s c', '    ldstr ".."',
+        '    ldloc c', '    ldstr ".."',
         '    call bool [mscorlib]System.String::op_Equality(string, string)',
         '    brtrue NP_DOTDOT',
         '    br NP_INC',
         '  NP_REMOVE_CUR:',
-        '    ldloc.s comps', '    ldloc.s i',
+        '    ldloc comps', '    ldloc i',
         '    callvirt instance void class '
         '[mscorlib]System.Collections.Generic.List`1<string>::RemoveAt(int32)',
         '    br NP_LOOP',
         '  NP_DOTDOT:',
-        '    ldloc.s i', '    ldc.i4.0', '    ble NP_DOTDOT_ELSE1',
-        '    ldloc.s comps', '    ldloc.s i', '    ldc.i4.1', '    sub',
+        '    ldloc i', '    ldc.i4.0', '    ble NP_DOTDOT_ELSE1',
+        '    ldloc comps', '    ldloc i', '    ldc.i4.1', '    sub',
         '    callvirt instance !0 class '
         '[mscorlib]System.Collections.Generic.List`1<string>::get_Item(int32)',
         '    ldstr ".."',
         '    call bool [mscorlib]System.String::op_Equality(string, string)',
         '    brtrue NP_DOTDOT_ELSE1',
-        '    ldloc.s comps', '    ldloc.s i',
+        '    ldloc comps', '    ldloc i',
         '    callvirt instance void class '
         '[mscorlib]System.Collections.Generic.List`1<string>::RemoveAt(int32)',
-        '    ldloc.s comps', '    ldloc.s i', '    ldc.i4.1', '    sub',
+        '    ldloc comps', '    ldloc i', '    ldc.i4.1', '    sub',
         '    callvirt instance void class '
         '[mscorlib]System.Collections.Generic.List`1<string>::RemoveAt(int32)',
-        '    ldloc.s i', '    ldc.i4.1', '    sub', '    stloc.s i',
+        '    ldloc i', '    ldc.i4.1', '    sub', '    stloc i',
         '    br NP_LOOP',
         '  NP_DOTDOT_ELSE1:',
-        '    ldloc.s i', '    brtrue NP_INC',
+        '    ldloc i', '    brtrue NP_INC',
         '    ldloc.3', '    brfalse NP_INC',
-        '    ldloc.s comps', '    ldloc.s i',
+        '    ldloc comps', '    ldloc i',
         '    callvirt instance void class '
         '[mscorlib]System.Collections.Generic.List`1<string>::RemoveAt(int32)',
         '    br NP_LOOP',
         '  NP_INC:',
-        '    ldloc.s i', '    ldc.i4.1', '    add', '    stloc.s i',
+        '    ldloc i', '    ldc.i4.1', '    add', '    stloc i',
         '    br NP_LOOP',
         '  NP_DONE:',
         '    ldloc.1', '    callvirt instance int32 [mscorlib]System.String::get_Length()',
         '    brtrue NP_JOIN',
-        '    ldloc.s comps',
+        '    ldloc comps',
         '    callvirt instance int32 class '
         '[mscorlib]System.Collections.Generic.List`1<string>::get_Count()',
         '    brtrue NP_JOIN',
-        '    ldloc.s comps', '    ldstr "."',
+        '    ldloc comps', '    ldstr "."',
         '    callvirt instance void class '
         '[mscorlib]System.Collections.Generic.List`1<string>::Add(!0)',
         '  NP_JOIN:',
-        '    ldloc.1', '    ldstr "\\\\"', '    ldloc.s comps',
+        '    ldloc.1', '    ldstr "\\\\"', '    ldloc comps',
         '    callvirt instance !0[] class '
         '[mscorlib]System.Collections.Generic.List`1<string>::ToArray()',
         '    call string [mscorlib]System.String::Join(string, string[])',

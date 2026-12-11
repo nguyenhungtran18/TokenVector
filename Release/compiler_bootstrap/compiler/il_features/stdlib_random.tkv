@@ -207,45 +207,45 @@ def _fisher_yates_prefix(body: "list[str]", list_type: "str", load_list_fn: "fun
     end_lbl = f'{prefix}_{label_prefix}{n}_end'
 
     body.append('    ldc.i4.0')
-    body.append(f'    stloc.s {i_idx}')
+    body.append(f'    stloc {i_idx}')
     body.append(f'  {start_lbl}:')
-    body.append(f'    ldloc.s {i_idx}')
+    body.append(f'    ldloc {i_idx}')
     k_upper_loader(body)
     body.append(f'    bge {end_lbl}')
 
     # j = TkvRandom::Instance().Next(i, n)  (n = do dai THAT cua list)
     body.append(f'    call class [mscorlib]System.Random {_RANDOM_HELPER_CLASS}::Instance()')
-    body.append(f'    ldloc.s {i_idx}')
+    body.append(f'    ldloc {i_idx}')
     load_list_fn(body)
     body.append(f'    callvirt instance int32 {list_type}::get_Count()')
     body.append('    callvirt instance int32 [mscorlib]System.Random::Next(int32, int32)')
-    body.append(f'    stloc.s {j_idx}')
+    body.append(f'    stloc {j_idx}')
 
     # tmp = list[i]
     load_list_fn(body)
-    body.append(f'    ldloc.s {i_idx}')
+    body.append(f'    ldloc {i_idx}')
     body.append(f'    callvirt instance !0 {list_type}::get_Item(int32)')
-    body.append(f'    stloc.s {tmp_idx}')
+    body.append(f'    stloc {tmp_idx}')
 
     # list[i] = list[j]
     load_list_fn(body)
-    body.append(f'    ldloc.s {i_idx}')
+    body.append(f'    ldloc {i_idx}')
     load_list_fn(body)
-    body.append(f'    ldloc.s {j_idx}')
+    body.append(f'    ldloc {j_idx}')
     body.append(f'    callvirt instance !0 {list_type}::get_Item(int32)')
     body.append(f'    callvirt instance void {list_type}::set_Item(int32, !0)')
 
     # list[j] = tmp
     load_list_fn(body)
-    body.append(f'    ldloc.s {j_idx}')
-    body.append(f'    ldloc.s {tmp_idx}')
+    body.append(f'    ldloc {j_idx}')
+    body.append(f'    ldloc {tmp_idx}')
     body.append(f'    callvirt instance void {list_type}::set_Item(int32, !0)')
 
     # i = i + 1
-    body.append(f'    ldloc.s {i_idx}')
+    body.append(f'    ldloc {i_idx}')
     body.append('    ldc.i4.1')
     body.append('    add')
-    body.append(f'    stloc.s {i_idx}')
+    body.append(f'    stloc {i_idx}')
     body.append(f'    br {start_lbl}')
     body.append(f'  {end_lbl}:')
 
@@ -365,27 +365,27 @@ def compile_sample(args: "list[TkvNode]", scope: "Scope", out: "list[str]", dtyp
     out.append(
         f'    newobj instance void {list_type}::.ctor(class '
         f'[mscorlib]System.Collections.Generic.IEnumerable`1<!0>)')
-    out.append(f'    stloc.s {copy_idx}')
+    out.append(f'    stloc {copy_idx}')
 
     # k = <bieu thuc tham so thu 2>
     compile_expr(args[1], scope, out, 'i32', ctx)
-    out.append(f'    stloc.s {k_idx}')
+    out.append(f'    stloc {k_idx}')
 
     def load_list(b: "list[str]"):
         nonlocal copy_idx
-        b.append(f'    ldloc.s {copy_idx}')
+        b.append(f'    ldloc {copy_idx}')
 
     def k_upper(b: "list[str]"):
         nonlocal k_idx
-        b.append(f'    ldloc.s {k_idx}')
+        b.append(f'    ldloc {k_idx}')
 
     _fisher_yates_prefix(out, list_type, load_list, i_idx, j_idx, tmp_idx,
                           k_upper, ctx, 'smpl')
 
     # ket qua = copy.GetRange(0, k)
-    out.append(f'    ldloc.s {copy_idx}')
+    out.append(f'    ldloc {copy_idx}')
     out.append('    ldc.i4.0')
-    out.append(f'    ldloc.s {k_idx}')
+    out.append(f'    ldloc {k_idx}')
     out.append(
         f'    callvirt instance class [mscorlib]System.Collections.Generic.List`1<!0> '
         f'{list_type}::GetRange(int32, int32)')

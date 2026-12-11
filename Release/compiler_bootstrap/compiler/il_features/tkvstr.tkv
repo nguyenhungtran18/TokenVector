@@ -143,11 +143,11 @@ def _ladder(clr_type: "str", precisions: "list[i32]") -> "list[str]":
     """G<p> tang dan, lay ban DAU TIEN parse nguoc lai bang chinh no."""
     lines = []
     for k, p in enumerate(precisions):
-        lines += ['    ldarga.s 0', f'    ldstr "G{p}"', _INV,
+        lines += ['    ldarga 0', f'    ldstr "G{p}"', _INV,
                   f'    call instance string {clr_type}::ToString(string, '
-                  'class [mscorlib]System.IFormatProvider)', '    stloc.s s']
+                  'class [mscorlib]System.IFormatProvider)', '    stloc s']
         if k < len(precisions) - 1:
-            lines += ['    ldloc.s s', _INV,
+            lines += ['    ldloc s', _INV,
                       f'    call {"float64" if "Double" in clr_type else "float32"} '
                       f'{clr_type}::Parse(string, class [mscorlib]System.IFormatProvider)',
                       '    ldarg.0', '    beq LAD_DONE']
@@ -166,7 +166,7 @@ def _gen_class_il() -> "list[str]":
         il_t = 'int32' if name == 'I32' else 'int64'
         lines += _m_tkvstr(
             f'string {name}({il_t} v)',
-            ['    ldarga.s 0', _INV,
+            ['    ldarga 0', _INV,
             f'    call instance string {clr}::ToString(class [mscorlib]System.IFormatProvider)',
             '    ret'])
 
@@ -179,7 +179,7 @@ def _gen_class_il() -> "list[str]":
     than_ds_168_2: "list[str]" = []
     than_ds_168_2.extend(['    .locals init (string s)', '    ldarg.0', '    call bool [mscorlib]System.Double::IsNaN(float64)', '    brfalse F64_NOTNAN', '    ldstr "nan"', '    ret', '  F64_NOTNAN:', '    ldarg.0', '    call bool [mscorlib]System.Double::IsInfinity(float64)', '    brfalse F64_NOTINF', '    ldarg.0', '    ldc.r8 0.0', '    blt F64_NEGINF', '    ldstr "inf"', '    ret', '  F64_NEGINF:', '    ldstr "-inf"', '    ret', '  F64_NOTINF:', '    ldarg.0', '    ldc.r8 0.0', '    bne.un F64_NOTZERO', '    ldarg.0', '    call int64 [mscorlib]System.BitConverter::DoubleToInt64Bits(float64)', '    ldc.i8 0', '    blt F64_NEGZERO', '    ldstr "0.0"', '    ret', '  F64_NEGZERO:', '    ldstr "-0.0"', '    ret', '  F64_NOTZERO:'])
     than_ds_168_2.extend(_ladder('[mscorlib]System.Double', [15, 16, 17]))
-    than_ds_168_2.extend(['    ldloc.s s', f'    call string {TKVSTR_CLASS}::Post(string)', '    ret'])
+    than_ds_168_2.extend(['    ldloc s', f'    call string {TKVSTR_CLASS}::Post(string)', '    ret'])
     lines += _m_tkvstr(
         'string F64(float64 v)',
         than_ds_168_2)
@@ -187,7 +187,7 @@ def _gen_class_il() -> "list[str]":
     than_ds_191_1: "list[str]" = []
     than_ds_191_1.extend(['    .locals init (string s)', '    ldarg.0', '    call bool [mscorlib]System.Single::IsNaN(float32)', '    brfalse F32_NOTNAN', '    ldstr "nan"', '    ret', '  F32_NOTNAN:', '    ldarg.0', '    call bool [mscorlib]System.Single::IsInfinity(float32)', '    brfalse F32_NOTINF', '    ldarg.0', '    ldc.r4 0.0', '    blt F32_NEGINF', '    ldstr "inf"', '    ret', '  F32_NEGINF:', '    ldstr "-inf"', '    ret', '  F32_NOTINF:'])
     than_ds_191_1.extend(_ladder('[mscorlib]System.Single', [7, 8, 9]))
-    than_ds_191_1.extend(['    ldloc.s s', f'    call string {TKVSTR_CLASS}::Post(string)', '    ret'])
+    than_ds_191_1.extend(['    ldloc s', f'    call string {TKVSTR_CLASS}::Post(string)', '    ret'])
     lines += _m_tkvstr(
         'string F32(float32 v)',
         than_ds_191_1)
@@ -197,15 +197,15 @@ def _gen_class_il() -> "list[str]":
         'string Post(string s)',
         ['    .locals init (int32 i, int32 e)',
         '    ldarg.0', '    ldc.i4 69',   # 'E'
-        f'    callvirt instance int32 {_STR}::IndexOf(char)', '    stloc.s i',
-        '    ldloc.s i', '    ldc.i4.0', '    blt PS_NOEXP',
-        '    ldarg.0', '    ldloc.s i', '    ldc.i4.1', '    add',
+        f'    callvirt instance int32 {_STR}::IndexOf(char)', '    stloc i',
+        '    ldloc i', '    ldc.i4.0', '    blt PS_NOEXP',
+        '    ldarg.0', '    ldloc i', '    ldc.i4.1', '    add',
         f'    callvirt instance string {_STR}::Substring(int32)', _INV,
         '    call int32 [mscorlib]System.Int32::Parse(string, '
-        'class [mscorlib]System.IFormatProvider)', '    stloc.s e',
+        'class [mscorlib]System.IFormatProvider)', '    stloc e',
         # Chi so mu 15 la cho .NET va Python khac nhau ve NGUONG.
-        '    ldloc.s e', '    ldc.i4 15', '    bne.un PS_LOWER',
-        '    ldarg.0', '    ldloc.s i',
+        '    ldloc e', '    ldc.i4 15', '    bne.un PS_LOWER',
+        '    ldarg.0', '    ldloc i',
         f'    call string {TKVSTR_CLASS}::Expand16(string, int32)', '    ret',
         '  PS_LOWER:',
         '    ldarg.0', '    ldstr "E"', '    ldstr "e"',
@@ -221,30 +221,30 @@ def _gen_class_il() -> "list[str]":
     lines += _m_tkvstr(
         'string Expand16(string s, int32 epos)',
         ['    .locals init (string sign, string mant, string digs, string frac)',
-        '    ldstr ""', '    stloc.s sign',
+        '    ldstr ""', '    stloc sign',
         '    ldarg.0', '    ldc.i4.0', '    ldarg.1',
-        f'    callvirt instance string {_STR}::Substring(int32, int32)', '    stloc.s mant',
-        '    ldloc.s mant', '    ldstr "-"',
+        f'    callvirt instance string {_STR}::Substring(int32, int32)', '    stloc mant',
+        '    ldloc mant', '    ldstr "-"',
         f'    callvirt instance bool {_STR}::StartsWith(string)', '    brfalse EX_NOSIGN',
-        '    ldstr "-"', '    stloc.s sign',
-        '    ldloc.s mant', '    ldc.i4.1',
-        f'    callvirt instance string {_STR}::Substring(int32)', '    stloc.s mant',
+        '    ldstr "-"', '    stloc sign',
+        '    ldloc mant', '    ldc.i4.1',
+        f'    callvirt instance string {_STR}::Substring(int32)', '    stloc mant',
         '  EX_NOSIGN:',
-        '    ldloc.s mant', '    ldstr "."', '    ldstr ""',
-        f'    callvirt instance string {_STR}::Replace(string, string)', '    stloc.s digs',
-        '    ldloc.s digs', f'    callvirt instance int32 {_STR}::get_Length()',
+        '    ldloc mant', '    ldstr "."', '    ldstr ""',
+        f'    callvirt instance string {_STR}::Replace(string, string)', '    stloc digs',
+        '    ldloc digs', f'    callvirt instance int32 {_STR}::get_Length()',
         '    ldc.i4 16', '    bgt EX_LONG',
-        '    ldloc.s digs', '    ldc.i4 16', '    ldc.i4 48',   # '0'
-        f'    callvirt instance string {_STR}::PadRight(int32, char)', '    stloc.s digs',
-        '    ldstr "0"', '    stloc.s frac',
+        '    ldloc digs', '    ldc.i4 16', '    ldc.i4 48',   # '0'
+        f'    callvirt instance string {_STR}::PadRight(int32, char)', '    stloc digs',
+        '    ldstr "0"', '    stloc frac',
         '    br EX_JOIN',
         '  EX_LONG:',
-        '    ldloc.s digs', '    ldc.i4 16',
-        f'    callvirt instance string {_STR}::Substring(int32)', '    stloc.s frac',
-        '    ldloc.s digs', '    ldc.i4.0', '    ldc.i4 16',
-        f'    callvirt instance string {_STR}::Substring(int32, int32)', '    stloc.s digs',
+        '    ldloc digs', '    ldc.i4 16',
+        f'    callvirt instance string {_STR}::Substring(int32)', '    stloc frac',
+        '    ldloc digs', '    ldc.i4.0', '    ldc.i4 16',
+        f'    callvirt instance string {_STR}::Substring(int32, int32)', '    stloc digs',
         '  EX_JOIN:',
-        '    ldloc.s sign', '    ldloc.s digs', '    ldstr "."', '    ldloc.s frac',
+        '    ldloc sign', '    ldloc digs', '    ldstr "."', '    ldloc frac',
         f'    call string {_STR}::Concat(string, string, string, string)', '    ret'])
 
     # Duong VAO, doi xung voi F64: Python's float() nhan 'inf'/'-inf'/
@@ -254,18 +254,18 @@ def _gen_class_il() -> "list[str]":
         'float64 ParseF64(string s)',
         ['    .locals init (string t)',
         f'    ldarg.0', f'    callvirt instance string {_STR}::Trim()',
-        f'    callvirt instance string {_STR}::ToLowerInvariant()', '    stloc.s t',
-        '    ldloc.s t', '    ldstr "inf"',
+        f'    callvirt instance string {_STR}::ToLowerInvariant()', '    stloc t',
+        '    ldloc t', '    ldstr "inf"',
         f'    call bool {_STR}::op_Equality(string, string)', '    brtrue PF_INF',
-        '    ldloc.s t', '    ldstr "infinity"',
+        '    ldloc t', '    ldstr "infinity"',
         f'    call bool {_STR}::op_Equality(string, string)', '    brtrue PF_INF',
-        '    ldloc.s t', '    ldstr "+inf"',
+        '    ldloc t', '    ldstr "+inf"',
         f'    call bool {_STR}::op_Equality(string, string)', '    brtrue PF_INF',
-        '    ldloc.s t', '    ldstr "-inf"',
+        '    ldloc t', '    ldstr "-inf"',
         f'    call bool {_STR}::op_Equality(string, string)', '    brtrue PF_NEGINF',
-        '    ldloc.s t', '    ldstr "-infinity"',
+        '    ldloc t', '    ldstr "-infinity"',
         f'    call bool {_STR}::op_Equality(string, string)', '    brtrue PF_NEGINF',
-        '    ldloc.s t', '    ldstr "nan"',
+        '    ldloc t', '    ldstr "nan"',
         f'    call bool {_STR}::op_Equality(string, string)', '    brtrue PF_NAN',
         '    ldarg.0', _INV,
         '    call float64 [mscorlib]System.Double::Parse(string, '
@@ -290,30 +290,30 @@ def _gen_class_il() -> "list[str]":
         '    brtrue RP_NORMAL',
         # old == "": chen newStr truoc MOI ky tu cua src, roi mot lan cuoi
         # o duoi cung - dung y Python's str.replace('', x).
-        '    ldarg.0', f'    callvirt instance int32 {_STR}::get_Length()', '    stloc.s n',
-        '    ldloc.s n', '    ldc.i4.1', '    add',
+        '    ldarg.0', f'    callvirt instance int32 {_STR}::get_Length()', '    stloc n',
+        '    ldloc n', '    ldc.i4.1', '    add',
         '    ldarg.2', f'    callvirt instance int32 {_STR}::get_Length()', '    mul',
-        '    ldloc.s n', '    add',
+        '    ldloc n', '    add',
         '    newobj instance void [mscorlib]System.Text.StringBuilder::.ctor(int32)',
-        '    stloc.s sb',
-        '    ldc.i4.0', '    stloc.s i',
+        '    stloc sb',
+        '    ldc.i4.0', '    stloc i',
         '  RP_LOOP:',
-        '    ldloc.s i', '    ldloc.s n', '    bge RP_TAIL',
-        '    ldloc.s sb', '    ldarg.2',
+        '    ldloc i', '    ldloc n', '    bge RP_TAIL',
+        '    ldloc sb', '    ldarg.2',
         '    callvirt instance class [mscorlib]System.Text.StringBuilder '
         '[mscorlib]System.Text.StringBuilder::Append(string)',
         '    pop',
-        '    ldloc.s sb', '    ldarg.0', '    ldloc.s i',
+        '    ldloc sb', '    ldarg.0', '    ldloc i',
         f'    callvirt instance char {_STR}::get_Chars(int32)',
         '    callvirt instance class [mscorlib]System.Text.StringBuilder '
         '[mscorlib]System.Text.StringBuilder::Append(char)', '    pop',
-        '    ldloc.s i', '    ldc.i4.1', '    add', '    stloc.s i',
+        '    ldloc i', '    ldc.i4.1', '    add', '    stloc i',
         '    br RP_LOOP',
         '  RP_TAIL:',
-        '    ldloc.s sb', '    ldarg.2',
+        '    ldloc sb', '    ldarg.2',
         '    callvirt instance class [mscorlib]System.Text.StringBuilder '
         '[mscorlib]System.Text.StringBuilder::Append(string)', '    pop',
-        '    ldloc.s sb',
+        '    ldloc sb',
         '    callvirt instance string [mscorlib]System.Text.StringBuilder::ToString()',
         '    ret',
         '  RP_NORMAL:',
@@ -343,65 +343,65 @@ def _gen_class_il() -> "list[str]":
         # old == "": chen newStr truoc toi da 'count' ky tu dau, dung du
         # thi thoi (khong lap het chuoi nhu Replace() lam khi khong gioi
         # han).
-        '    ldarg.0', f'    callvirt instance int32 {_STR}::get_Length()', '    stloc.s n',
+        '    ldarg.0', f'    callvirt instance int32 {_STR}::get_Length()', '    stloc n',
         '    newobj instance void [mscorlib]System.Text.StringBuilder::.ctor()',
-        '    stloc.s sb',
-        '    ldc.i4.0', '    stloc.s i',
+        '    stloc sb',
+        '    ldc.i4.0', '    stloc i',
         '  RC_EMPTY_LOOP:',
-        '    ldloc.s i', '    ldarg.3', '    bge RC_EMPTY_TAIL',
-        '    ldloc.s i', '    ldloc.s n', '    bge RC_EMPTY_TAIL',
-        '    ldloc.s sb', '    ldarg.2',
+        '    ldloc i', '    ldarg.3', '    bge RC_EMPTY_TAIL',
+        '    ldloc i', '    ldloc n', '    bge RC_EMPTY_TAIL',
+        '    ldloc sb', '    ldarg.2',
         '    callvirt instance class [mscorlib]System.Text.StringBuilder '
         '[mscorlib]System.Text.StringBuilder::Append(string)', '    pop',
-        '    ldloc.s sb', '    ldarg.0', '    ldloc.s i',
+        '    ldloc sb', '    ldarg.0', '    ldloc i',
         f'    callvirt instance char {_STR}::get_Chars(int32)',
         '    callvirt instance class [mscorlib]System.Text.StringBuilder '
         '[mscorlib]System.Text.StringBuilder::Append(char)', '    pop',
-        '    ldloc.s i', '    ldc.i4.1', '    add', '    stloc.s i',
+        '    ldloc i', '    ldc.i4.1', '    add', '    stloc i',
         '    br RC_EMPTY_LOOP',
         '  RC_EMPTY_TAIL:',
         # neu count > do dai src: con 1 gap SAU ky tu cuoi chua chen.
-        '    ldarg.3', '    ldloc.s n', '    ble RC_EMPTY_NOEXTRA',
-        '    ldloc.s sb', '    ldarg.2',
+        '    ldarg.3', '    ldloc n', '    ble RC_EMPTY_NOEXTRA',
+        '    ldloc sb', '    ldarg.2',
         '    callvirt instance class [mscorlib]System.Text.StringBuilder '
         '[mscorlib]System.Text.StringBuilder::Append(string)', '    pop',
         '  RC_EMPTY_NOEXTRA:',
-        '    ldloc.s sb', '    ldarg.0', '    ldloc.s i',
+        '    ldloc sb', '    ldarg.0', '    ldloc i',
         f'    callvirt instance string {_STR}::Substring(int32)',
         '    callvirt instance class [mscorlib]System.Text.StringBuilder '
         '[mscorlib]System.Text.StringBuilder::Append(string)', '    pop',
-        '    ldloc.s sb',
+        '    ldloc sb',
         '    callvirt instance string [mscorlib]System.Text.StringBuilder::ToString()',
         '    ret',
         '  RC_OLDNONEMPTY:',
         # old != "": vong lap IndexOf(oldStr, pos), thay toi da 'count' lan.
-        '    ldc.i4.0', '    stloc.s pos',
-        '    ldc.i4.0', '    stloc.s replaced',
+        '    ldc.i4.0', '    stloc pos',
+        '    ldc.i4.0', '    stloc replaced',
         '    newobj instance void [mscorlib]System.Text.StringBuilder::.ctor()',
-        '    stloc.s sb',
+        '    stloc sb',
         '  RC_LOOP:',
-        '    ldloc.s replaced', '    ldarg.3', '    bge RC_TAIL',
-        '    ldarg.0', '    ldarg.1', '    ldloc.s pos',
+        '    ldloc replaced', '    ldarg.3', '    bge RC_TAIL',
+        '    ldarg.0', '    ldarg.1', '    ldloc pos',
         f'    callvirt instance int32 {_STR}::IndexOf(string, int32)',
-        '    stloc.s idx',
-        '    ldloc.s idx', '    ldc.i4.0', '    blt RC_TAIL',
-        '    ldloc.s sb', '    ldarg.0', '    ldloc.s pos', '    ldloc.s idx', '    ldloc.s pos', '    sub',
+        '    stloc idx',
+        '    ldloc idx', '    ldc.i4.0', '    blt RC_TAIL',
+        '    ldloc sb', '    ldarg.0', '    ldloc pos', '    ldloc idx', '    ldloc pos', '    sub',
         f'    callvirt instance string {_STR}::Substring(int32, int32)',
         '    callvirt instance class [mscorlib]System.Text.StringBuilder '
         '[mscorlib]System.Text.StringBuilder::Append(string)', '    pop',
-        '    ldloc.s sb', '    ldarg.2',
+        '    ldloc sb', '    ldarg.2',
         '    callvirt instance class [mscorlib]System.Text.StringBuilder '
         '[mscorlib]System.Text.StringBuilder::Append(string)', '    pop',
-        '    ldloc.s idx', '    ldarg.1', f'    callvirt instance int32 {_STR}::get_Length()', '    add',
-        '    stloc.s pos',
-        '    ldloc.s replaced', '    ldc.i4.1', '    add', '    stloc.s replaced',
+        '    ldloc idx', '    ldarg.1', f'    callvirt instance int32 {_STR}::get_Length()', '    add',
+        '    stloc pos',
+        '    ldloc replaced', '    ldc.i4.1', '    add', '    stloc replaced',
         '    br RC_LOOP',
         '  RC_TAIL:',
-        '    ldloc.s sb', '    ldarg.0', '    ldloc.s pos',
+        '    ldloc sb', '    ldarg.0', '    ldloc pos',
         f'    callvirt instance string {_STR}::Substring(int32)',
         '    callvirt instance class [mscorlib]System.Text.StringBuilder '
         '[mscorlib]System.Text.StringBuilder::Append(string)', '    pop',
-        '    ldloc.s sb',
+        '    ldloc sb',
         '    callvirt instance string [mscorlib]System.Text.StringBuilder::ToString()',
         '    ret'])
 
@@ -433,18 +433,18 @@ def _gen_class_il() -> "list[str]":
         'int32 IsDigit(string s)',
         ['    .locals init (int32 i, int32 n)',
         '    ldarg.0', f'    callvirt instance int32 {_STR}::get_Length()',
-        '    stloc.s n',
-        '    ldloc.s n', '    brtrue ID_INIT',
+        '    stloc n',
+        '    ldloc n', '    brtrue ID_INIT',
         '    ldc.i4.0', '    ret',
         '  ID_INIT:',
-        '    ldc.i4.0', '    stloc.s i',
+        '    ldc.i4.0', '    stloc i',
         '  ID_LOOP:',
-        '    ldloc.s i', '    ldloc.s n', '    bge ID_TRUE',
-        '    ldarg.0', '    ldloc.s i',
+        '    ldloc i', '    ldloc n', '    bge ID_TRUE',
+        '    ldarg.0', '    ldloc i',
         f'    callvirt instance char {_STR}::get_Chars(int32)',
         '    call bool [mscorlib]System.Char::IsDigit(char)',
         '    brfalse ID_FALSE',
-        '    ldloc.s i', '    ldc.i4.1', '    add', '    stloc.s i',
+        '    ldloc i', '    ldc.i4.1', '    add', '    stloc i',
         '    br ID_LOOP',
         '  ID_FALSE:',
         '    ldc.i4.0', '    ret',
@@ -460,18 +460,18 @@ def _gen_class_il() -> "list[str]":
             'int32 ' + ten_m + '(string s)',
             ['    .locals init (int32 i, int32 n)',
              '    ldarg.0', f'    callvirt instance int32 {_STR}::get_Length()',
-             '    stloc.s n',
-             '    ldloc.s n', '    brtrue ' + nhan + '_INIT',
+             '    stloc n',
+             '    ldloc n', '    brtrue ' + nhan + '_INIT',
              '    ldc.i4.0', '    ret',
              '  ' + nhan + '_INIT:',
-             '    ldc.i4.0', '    stloc.s i',
+             '    ldc.i4.0', '    stloc i',
              '  ' + nhan + '_LOOP:',
-             '    ldloc.s i', '    ldloc.s n', '    bge ' + nhan + '_TRUE',
-             '    ldarg.0', '    ldloc.s i',
+             '    ldloc i', '    ldloc n', '    bge ' + nhan + '_TRUE',
+             '    ldarg.0', '    ldloc i',
              f'    callvirt instance char {_STR}::get_Chars(int32)',
              '    call bool [mscorlib]System.Char::' + ham_char + '(char)',
              '    brfalse ' + nhan + '_FALSE',
-             '    ldloc.s i', '    ldc.i4.1', '    add', '    stloc.s i',
+             '    ldloc i', '    ldc.i4.1', '    add', '    stloc i',
              '    br ' + nhan + '_LOOP',
              '  ' + nhan + '_FALSE:',
              '    ldc.i4.0', '    ret',

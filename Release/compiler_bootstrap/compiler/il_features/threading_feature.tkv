@@ -160,9 +160,9 @@ def _nap_dia_chi_bien(name: "str", scope: "Scope", out: "list[str]", ten_ham: "s
     if rb.kind == 'global':
         out.append('    ldsflda ' + IL_SCALAR[ta.dtype] + ' ' + scope.class_name + '::' + _ilc._il_ident(name))
     elif rb.kind == 'arg':
-        out.append('    ldarga.s ' + str(rb.idx))
+        out.append('    ldarga ' + str(rb.idx))
     elif rb.kind == 'local':
-        out.append('    ldloca.s ' + str(rb.idx))
+        out.append('    ldloca ' + str(rb.idx))
     else:
         raise SyntaxError("il_codegen: " + ten_ham + "(" + name + ", ...): bien '" + name + "' (loai " + rb.kind + ") khong lay duoc dia chi - dung bien 'global', local hoac tham so")
     return ta.dtype

@@ -50,11 +50,11 @@ def push_zip_create(args: "list[TkvNode]", scope: "Scope", out: "list[str]", dty
     # khong co tac dung phu (khong co ++/gan long nhau), nen khong quan
     # sat duoc su khac biet; ghi ra day de nguoi doc sau khong bat ngo.
     ctx.compile_expr(args[1], scope, out, 'str', ctx)
-    out.append(f'    stloc.s {path_idx}')
-    out.append(f'    ldloc.s {path_idx}')
+    out.append(f'    stloc {path_idx}')
+    out.append(f'    ldloc {path_idx}')
     out.append('    call void [mscorlib]System.IO.File::Delete(string)')
     ctx.compile_expr(args[0], scope, out, 'str', ctx)
-    out.append(f'    ldloc.s {path_idx}')
+    out.append(f'    ldloc {path_idx}')
     out.append('    call void [System.IO.Compression.FileSystem]'
                'System.IO.Compression.ZipFile::CreateFromDirectory(string, string)')
     out.append('    ldc.i4.1')

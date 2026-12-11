@@ -1829,7 +1829,7 @@ def codegen_for_in_call_list(stmt: "i32", scope: "Scope", body: "list[str]", bod
     body.append(f"    call {ret_il} {class_name}::{ctx.il_ident(lay_str(stmt, 'callee_name'))}({params_il})")
     if callee.return_type.shape_ten == 'set' or callee.return_type.shape_ten == 'frozenset':
         body.append(f'    newobj instance void {list_type}::.ctor(class [mscorlib]System.Collections.Generic.IEnumerable`1<!0>)')
-    body.append(f'    stloc.s {src_idx}')
+    body.append(f'    stloc {src_idx}')
 
     ctx.label_counter[0] += 1
     n = ctx.label_counter[0]
@@ -1837,24 +1837,24 @@ def codegen_for_in_call_list(stmt: "i32", scope: "Scope", body: "list[str]", bod
     cont_lbl = f"{ctx.prefix}_FCL{n}_cont"
     end_lbl = f"{ctx.prefix}_FCL{n}_end"
     body.append('    ldc.i4.0')
-    body.append(f'    stloc.s {idx_idx}')
+    body.append(f'    stloc {idx_idx}')
     body.append(f'  {start_lbl}:')
-    body.append(f'    ldloc.s {idx_idx}')
-    body.append(f'    ldloc.s {src_idx}')
+    body.append(f'    ldloc {idx_idx}')
+    body.append(f'    ldloc {src_idx}')
     body.append(f'    callvirt instance int32 {list_type}::get_Count()')
     body.append(f'    bge {end_lbl}')
-    body.append(f'    ldloc.s {src_idx}')
-    body.append(f'    ldloc.s {idx_idx}')
+    body.append(f'    ldloc {src_idx}')
+    body.append(f'    ldloc {idx_idx}')
     body.append(f'    callvirt instance !0 {list_type}::get_Item(int32)')
     ctx.store_var(lay_str(stmt, 'var'), scope, body)
     ctx.loop_stack.append((cont_lbl, end_lbl))
     codegen_stmts_fn(lay_than(stmt, 'body'), scope, body, body_dtype, ctx, sig)
     ctx.loop_stack.pop()
     body.append(f'  {cont_lbl}:')
-    body.append(f'    ldloc.s {idx_idx}')
+    body.append(f'    ldloc {idx_idx}')
     body.append('    ldc.i4.1')
     body.append('    add')
-    body.append(f'    stloc.s {idx_idx}')
+    body.append(f'    stloc {idx_idx}')
     body.append(f'    br {start_lbl}')
     body.append(f'  {end_lbl}:')
 

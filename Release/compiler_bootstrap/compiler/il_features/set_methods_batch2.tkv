@@ -176,14 +176,14 @@ def _compile_set_combine(node: "TkvNode", scope: "Scope", out: "list[str]", dtyp
     out.append(
         f'    newobj instance void {set_type}::.ctor(class '
         f'[mscorlib]System.Collections.Generic.IEnumerable`1<!0>)')
-    out.append(f'    stloc.s {res_idx}')
+    out.append(f'    stloc {res_idx}')
     # res.UnionWith(b) / IntersectWith / ExceptWith
-    out.append(f'    ldloc.s {res_idx}')
+    out.append(f'    ldloc {res_idx}')
     ctx.load_var_ref(b_name, scope, out)
     out.append(
         f'    callvirt instance void {set_type}::{_SET_COMBINE_METHOD[op]}(class '
         f'[mscorlib]System.Collections.Generic.IEnumerable`1<!0>)')
-    out.append(f'    ldloc.s {res_idx}')
+    out.append(f'    ldloc {res_idx}')
 
 
 

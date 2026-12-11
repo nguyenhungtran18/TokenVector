@@ -248,7 +248,7 @@ def compile_str_builtin(args: "list[TkvNode]", scope: "Scope", out: "list[str]",
                 "il_codegen: str(<bieu thuc>) khong suy duoc kieu cua bieu thuc "
                 "- gan ra 1 bien truoc roi str() bien do")
         ctx.compile_expr(arg, scope, out, tmp_ta.dtype, ctx)
-        out.append(f'    stloc.s {tmp_idx}')
+        out.append(f'    stloc {tmp_idx}')
         _str_of_slot('local', tmp_idx, tmp_ta, out, ctx, int_dtypes, float_dtypes)
         return
     _rb = scope.tra(ea_str(arg))
@@ -276,7 +276,7 @@ def compile_str_builtin(args: "list[TkvNode]", scope: "Scope", out: "list[str]",
         return
     if var_kind == 'const' and var_ta.la_vo_huong() and (var_ta.dtype in int_dtypes or var_ta.dtype in float_dtypes):
         # HANG SO module ('LIMIT = 50' o dau file): scope giu THANG gia tri
-        # o cho cua chi so local, nen duong ToString cu sinh 'ldloca.s 50'
+        # o cho cua chi so local, nen duong ToString cu sinh 'ldloca 50'
         # = dia chi local so 50 (khong ton tai) -> InvalidProgramException
         # LUC CHAY (bug that, tim qua cong cu codestat 2026-08-03). Gia tri
         # da biet luc bien dich nen sinh thang chuoi, dinh dang theo Python
@@ -494,8 +494,8 @@ def _ensure_class_fmt(ctx: "Ctx"):
         '  .method public static string F(float64 x, int32 n) cil managed',
         '  {',
         '    .maxstack 8',
-        '    ldarg.0', '    ldarg.1', '    call float64 TkvRound::R(float64, int32)', '    starg.s x',
-        '    ldarga.s x',
+        '    ldarg.0', '    ldarg.1', '    call float64 TkvRound::R(float64, int32)', '    starg x',
+        '    ldarga x',
         '    ldstr "F"', '    ldarg.1', '    box [mscorlib]System.Int32',
         f'    call string {S}::Concat(object, object)',
         '    call class [mscorlib]System.Globalization.CultureInfo [mscorlib]System.Globalization.CultureInfo::get_InvariantCulture()',
@@ -919,36 +919,36 @@ def _ensure_repr_any(ctx: "Ctx"):
         '    ldarg.0', '    isinst [mscorlib]System.Collections.IDictionary', '    brfalse AN_NDIC',
         '    ldstr "{"', f'    newobj instance void {_SB}::.ctor(string)', '    stloc.0',
         '    ldarg.0', '    castclass [mscorlib]System.Collections.IDictionary',
-        '    callvirt instance class [mscorlib]System.Collections.IDictionaryEnumerator [mscorlib]System.Collections.IDictionary::GetEnumerator()', '    stloc.s de',
+        '    callvirt instance class [mscorlib]System.Collections.IDictionaryEnumerator [mscorlib]System.Collections.IDictionary::GetEnumerator()', '    stloc de',
         '    ldc.i4.0', '    stloc.2',
         '  AN_DL:',
-        '    ldloc.s de', '    callvirt instance bool [mscorlib]System.Collections.IEnumerator::MoveNext()', '    brfalse AN_DE',
+        '    ldloc de', '    callvirt instance bool [mscorlib]System.Collections.IEnumerator::MoveNext()', '    brfalse AN_DE',
         '    ldloc.2', '    brfalse AN_D1', '    ldloc.0', '    ldstr ", "', '    ' + _SB_APPEND, '    pop',
         '  AN_D1:',
-        '    ldloc.0', '    ldloc.s de', '    callvirt instance object [mscorlib]System.Collections.IDictionaryEnumerator::get_Key()', '    call string TkvReprAny::Any(object)', '    ' + _SB_APPEND, '    pop',
+        '    ldloc.0', '    ldloc de', '    callvirt instance object [mscorlib]System.Collections.IDictionaryEnumerator::get_Key()', '    call string TkvReprAny::Any(object)', '    ' + _SB_APPEND, '    pop',
         '    ldloc.0', '    ldstr ": "', '    ' + _SB_APPEND, '    pop',
-        '    ldloc.0', '    ldloc.s de', '    callvirt instance object [mscorlib]System.Collections.IDictionaryEnumerator::get_Value()', '    call string TkvReprAny::Any(object)', '    ' + _SB_APPEND, '    pop',
+        '    ldloc.0', '    ldloc de', '    callvirt instance object [mscorlib]System.Collections.IDictionaryEnumerator::get_Value()', '    call string TkvReprAny::Any(object)', '    ' + _SB_APPEND, '    pop',
         '    ldloc.2', '    ldc.i4.1', '    add', '    stloc.2', '    br AN_DL',
         '  AN_DE:',
         '    ldloc.0', '    ldstr "}"', '    ' + _SB_APPEND, f'    callvirt instance string {OBJ}::ToString()', '    ret',
         '  AN_NDIC:',
         # tuple System.Tuple`N
-        '    ldarg.0', f'    callvirt instance class [mscorlib]System.Type {OBJ}::GetType()', '    stloc.s t',
-        '    ldloc.s t', '    callvirt instance string [mscorlib]System.Type::get_Name()', '    ldstr "Tuple`"',
+        '    ldarg.0', f'    callvirt instance class [mscorlib]System.Type {OBJ}::GetType()', '    stloc t',
+        '    ldloc t', '    callvirt instance string [mscorlib]System.Type::get_Name()', '    ldstr "Tuple`"',
         f'    callvirt instance bool {STR}::StartsWith(string)', '    brfalse AN_NTUP',
         '    ldstr "("', f'    newobj instance void {_SB}::.ctor(string)', '    stloc.0',
-        '    ldloc.s t', '    callvirt instance class [mscorlib]System.Type[] [mscorlib]System.Type::GetGenericArguments()', '    ldlen', '    conv.i4', '    stloc.2',
-        '    ldc.i4.0', '    stloc.s i',
+        '    ldloc t', '    callvirt instance class [mscorlib]System.Type[] [mscorlib]System.Type::GetGenericArguments()', '    ldlen', '    conv.i4', '    stloc.2',
+        '    ldc.i4.0', '    stloc i',
         '  AN_TL:',
-        '    ldloc.s i', '    ldloc.2', '    bge AN_TE',
-        '    ldloc.s i', '    brfalse AN_T1', '    ldloc.0', '    ldstr ", "', '    ' + _SB_APPEND, '    pop',
+        '    ldloc i', '    ldloc.2', '    bge AN_TE',
+        '    ldloc i', '    brfalse AN_T1', '    ldloc.0', '    ldstr ", "', '    ' + _SB_APPEND, '    pop',
         '  AN_T1:',
         '    ldloc.0',
-        '    ldloc.s t', '    ldstr "Item"', '    ldloc.s i', '    ldc.i4.1', '    add', '    box [mscorlib]System.Int32', f'    call string {STR}::Concat(object, object)',
+        '    ldloc t', '    ldstr "Item"', '    ldloc i', '    ldc.i4.1', '    add', '    box [mscorlib]System.Int32', f'    call string {STR}::Concat(object, object)',
         '    callvirt instance class [mscorlib]System.Reflection.PropertyInfo [mscorlib]System.Type::GetProperty(string)',
         '    ldarg.0', '    ldnull', '    callvirt instance object [mscorlib]System.Reflection.PropertyInfo::GetValue(object, object[])',
         '    call string TkvReprAny::Any(object)', '    ' + _SB_APPEND, '    pop',
-        '    ldloc.s i', '    ldc.i4.1', '    add', '    stloc.s i', '    br AN_TL',
+        '    ldloc i', '    ldc.i4.1', '    add', '    stloc i', '    br AN_TL',
         '  AN_TE:',
         '    ldloc.2', '    ldc.i4.1', '    bne.un AN_TC', '    ldloc.0', '    ldstr ","', '    ' + _SB_APPEND, '    pop',
         '  AN_TC:',
@@ -957,9 +957,9 @@ def _ensure_repr_any(ctx: "Ctx"):
         # list / set (bat ky IEnumerable): '[...]' cho IList, '{...}' con lai
         f'    ldarg.0', f'    isinst {IENB}', '    brfalse AN_NENUM',
         '    ldarg.0', '    isinst [mscorlib]System.Collections.IList', '    brfalse AN_SET',
-        '    ldstr "["', f'    newobj instance void {_SB}::.ctor(string)', '    stloc.0', '    ldstr "]"', '    stloc.s k', '    br AN_ITER',
+        '    ldstr "["', f'    newobj instance void {_SB}::.ctor(string)', '    stloc.0', '    ldstr "]"', '    stloc k', '    br AN_ITER',
         '  AN_SET:',
-        '    ldstr "{"', f'    newobj instance void {_SB}::.ctor(string)', '    stloc.0', '    ldstr "}"', '    stloc.s k',
+        '    ldstr "{"', f'    newobj instance void {_SB}::.ctor(string)', '    stloc.0', '    ldstr "}"', '    stloc k',
         '  AN_ITER:',
         f'    ldarg.0', f'    castclass {IENB}', f'    callvirt instance class {IEN} {IENB}::GetEnumerator()', '    stloc.1',
         '    ldc.i4.0', '    stloc.2',
@@ -970,7 +970,7 @@ def _ensure_repr_any(ctx: "Ctx"):
         '    ldloc.0', '    ldloc.1', f'    callvirt instance object {IEN}::get_Current()', '    call string TkvReprAny::Any(object)', '    ' + _SB_APPEND, '    pop',
         '    ldloc.2', '    ldc.i4.1', '    add', '    stloc.2', '    br AN_LL',
         '  AN_LE:',
-        '    ldloc.0', '    ldloc.s k', '    ' + _SB_APPEND, f'    callvirt instance string {OBJ}::ToString()', '    ret',
+        '    ldloc.0', '    ldloc k', '    ' + _SB_APPEND, f'    callvirt instance string {OBJ}::ToString()', '    ret',
         '  AN_NENUM:',
         '    ldarg.0', f'    callvirt instance string {OBJ}::ToString()', '    ret',
         '  }',

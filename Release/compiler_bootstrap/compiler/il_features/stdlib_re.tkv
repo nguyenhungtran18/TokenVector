@@ -118,15 +118,15 @@ def compile_re_findall(args: "list[TkvNode]", scope: "Scope", out: "list[str]", 
     compile_expr(args[0], scope, out, 'str', ctx)
     out.append('    call class [System]System.Text.RegularExpressions.MatchCollection '
                 '[System]System.Text.RegularExpressions.Regex::Matches(string, string)')
-    out.append(f'    stloc.s {mc_idx}')
+    out.append(f'    stloc {mc_idx}')
 
     # result = new List<string>()
     out.append('    newobj instance void class [mscorlib]System.Collections.Generic.List`1<string>::.ctor()')
-    out.append(f'    stloc.s {result_idx}')
+    out.append(f'    stloc {result_idx}')
 
     # i = 0
     out.append('    ldc.i4.0')
-    out.append(f'    stloc.s {i_idx}')
+    out.append(f'    stloc {i_idx}')
 
     ctx.label_counter[0] += 1
     n = ctx.label_counter[0]
@@ -135,28 +135,28 @@ def compile_re_findall(args: "list[TkvNode]", scope: "Scope", out: "list[str]", 
     end_lbl = f'{prefix}_refa{n}_end'
 
     out.append(f'  {start_lbl}:')
-    out.append(f'    ldloc.s {i_idx}')
-    out.append(f'    ldloc.s {mc_idx}')
+    out.append(f'    ldloc {i_idx}')
+    out.append(f'    ldloc {mc_idx}')
     out.append('    callvirt instance int32 [System]System.Text.RegularExpressions.MatchCollection::get_Count()')
     out.append(f'    bge {end_lbl}')
 
     # result.Add(mc[i].Value)
-    out.append(f'    ldloc.s {result_idx}')
-    out.append(f'    ldloc.s {mc_idx}')
-    out.append(f'    ldloc.s {i_idx}')
+    out.append(f'    ldloc {result_idx}')
+    out.append(f'    ldloc {mc_idx}')
+    out.append(f'    ldloc {i_idx}')
     out.append('    callvirt instance class [System]System.Text.RegularExpressions.Match '
                 '[System]System.Text.RegularExpressions.MatchCollection::get_Item(int32)')
     out.append('    callvirt instance string [System]System.Text.RegularExpressions.Match::get_Value()')
     out.append('    callvirt instance void class [mscorlib]System.Collections.Generic.List`1<string>::Add(!0)')
 
     # i = i + 1; goto start
-    out.append(f'    ldloc.s {i_idx}')
+    out.append(f'    ldloc {i_idx}')
     out.append('    ldc.i4.1')
     out.append('    add')
-    out.append(f'    stloc.s {i_idx}')
+    out.append(f'    stloc {i_idx}')
     out.append(f'    br {start_lbl}')
     out.append(f'  {end_lbl}:')
-    out.append(f'    ldloc.s {result_idx}')
+    out.append(f'    ldloc {result_idx}')
 
 
 from il_core import nid

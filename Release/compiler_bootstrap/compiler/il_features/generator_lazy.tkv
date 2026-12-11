@@ -92,7 +92,7 @@ def codegen_yield_stmt(stmt: "i32", scope: "Scope", body: "list[str]", body_dtyp
         idx = scope.tra(name).idx
         il_t = il_type_str(ta, ctx.records)
         body.append('    ldarg.0')
-        body.append(f'    ldloc.s {idx}')
+        body.append(f'    ldloc {idx}')
         body.append(f'    stfld {il_t} {class_name}::{ctx.il_ident(name)}')
 
     gen_ctx.next_state[0] += 1
@@ -214,7 +214,7 @@ def codegen_for_in_generator(stmt: "i32", scope: "Scope", body: "list[str]", bod
     callee_params_il = ', '.join([il_type_str(p.type_ann, None) for p in callee.params])
     class_name = ctx.class_name or 'Program'
     body.append(f'    call {gen_class} {class_name}::{lay_str(stmt, "callee_name")}({callee_params_il})')
-    body.append(f'    stloc.s {iter_idx}')
+    body.append(f'    stloc {iter_idx}')
 
     ctx.label_counter[0] += 1
     n = ctx.label_counter[0]
@@ -222,10 +222,10 @@ def codegen_for_in_generator(stmt: "i32", scope: "Scope", body: "list[str]", bod
     end_lbl = f"{ctx.prefix}_forgen{n}_end"
 
     body.append(f'  {start_lbl}:')
-    body.append(f'    ldloc.s {iter_idx}')
+    body.append(f'    ldloc {iter_idx}')
     body.append(f'    callvirt instance bool {gen_class}::MoveNext()')
     body.append(f'    brfalse {end_lbl}')
-    body.append(f'    ldloc.s {iter_idx}')
+    body.append(f'    ldloc {iter_idx}')
     body.append(f"    callvirt instance {elem_iltype} {gen_class}::"
                 f"'System.Collections.Generic.IEnumerator<{elem_iltype}>.get_Current'()")
     store_var(lay_str(stmt, 'var'), scope, body)
@@ -276,7 +276,7 @@ def _emit_yield_here(gen_ctx: "GenCtx", scope: "Scope", body: "list[str]", ctx: 
         idx = scope.tra(name).idx
         il_t = il_type_str(ta, ctx.records)
         body.append('    ldarg.0')
-        body.append('    ldloc.s ' + str(idx))
+        body.append('    ldloc ' + str(idx))
         body.append('    stfld ' + il_t + ' ' + class_name + '::' + ctx.il_ident(name))
     gen_ctx.next_state[0] += 1
     n = gen_ctx.next_state[0]
@@ -357,10 +357,10 @@ def codegen_yield_from_stmt(stmt: "i32", scope: "Scope", body: "list[str]", body
         compile_expr(lay_nut(stmt, 'expr_node'), scope, body, src_ta.dtype, ctx)
         store_var(src_name, scope, body)
         body.append('    ldc.i4.0')
-        body.append('    stloc.s ' + str(idx_idx))
+        body.append('    stloc ' + str(idx_idx))
         body.append('  ' + start_lbl + ':')
-        body.append('    ldloc.s ' + str(idx_idx))
-        body.append('    ldloc.s ' + str(src_idx))
+        body.append('    ldloc ' + str(idx_idx))
+        body.append('    ldloc ' + str(src_idx))
         body.append('    callvirt instance int32 ' + list_type + '::get_Count()')
         body.append('    bge ' + end_lbl)
         src_elem = lay_ghi_chu(stmt, 'yf_src_elem')
@@ -370,18 +370,18 @@ def codegen_yield_from_stmt(stmt: "i32", scope: "Scope", body: "list[str]", body
         def _emit_item_vl(out: "list[str]"):
             nonlocal src_idx, idx_idx, list_type, src_elem, gen_ctx
             out.append('    ldarg.0')
-            out.append('    ldloc.s ' + str(src_idx))
-            out.append('    ldloc.s ' + str(idx_idx))
+            out.append('    ldloc ' + str(src_idx))
+            out.append('    ldloc ' + str(idx_idx))
             out.append('    callvirt instance !0 ' + list_type + '::get_Item(int32)')
             if src_elem == 'int' and src_elem != gen_ctx.elem_dtype:
                 out.append('    call ' + gen_ctx.current_iltype + ' TkvInt::' +
                            _yf_tkvint_to(gen_ctx.elem_dtype) + '(valuetype TkvInt)')
 
         _emit_yield_here(gen_ctx, scope, body, ctx, _emit_item_vl)
-        body.append('    ldloc.s ' + str(idx_idx))
+        body.append('    ldloc ' + str(idx_idx))
         body.append('    ldc.i4.1')
         body.append('    add')
-        body.append('    stloc.s ' + str(idx_idx))
+        body.append('    stloc ' + str(idx_idx))
         body.append('    br ' + start_lbl)
         body.append('  ' + end_lbl + ':')
         return
@@ -398,16 +398,16 @@ def codegen_yield_from_stmt(stmt: "i32", scope: "Scope", body: "list[str]", body
     program_class = ctx.class_name or 'Program'
     body.append('    call ' + sub_class + ' ' + program_class + '::' +
                 ctx.il_ident(ea_str(node)) + '(' + callee_params_il + ')')
-    body.append('    stloc.s ' + str(iter_idx))
+    body.append('    stloc ' + str(iter_idx))
     body.append('  ' + start_lbl + ':')
-    body.append('    ldloc.s ' + str(iter_idx))
+    body.append('    ldloc ' + str(iter_idx))
     body.append('    callvirt instance bool ' + sub_class + '::MoveNext()')
     body.append('    brfalse ' + end_lbl)
 
     def _emit_item_gen(out: "list[str]"):
         nonlocal iter_idx, sub_class, elem_iltype
         out.append('    ldarg.0')
-        out.append('    ldloc.s ' + str(iter_idx))
+        out.append('    ldloc ' + str(iter_idx))
         out.append("    callvirt instance " + elem_iltype + " " + sub_class + "::"
                    + "'System.Collections.Generic.IEnumerator<" + elem_iltype + ">.get_Current'()")
 
@@ -447,21 +447,21 @@ def emit_generator_drain_as_container(arg_node: "TkvNode", gen_class_name: "str"
                    ea_str(arg_node) + '(' + callee_params_il + ')')
     else:
         compile_expr(arg_node, scope, out, TypeAnn(gen_class_name, 'generator'), ctx)
-    out.append('    stloc.s ' + str(it_idx))
+    out.append('    stloc ' + str(it_idx))
     out.append('    newobj instance void ' + list_il + '::.ctor()')
-    out.append('    stloc.s ' + str(acc_idx))
+    out.append('    stloc ' + str(acc_idx))
     out.append('  ' + start_lbl + ':')
-    out.append('    ldloc.s ' + str(it_idx))
+    out.append('    ldloc ' + str(it_idx))
     out.append('    callvirt instance bool ' + gen_class + '::MoveNext()')
     out.append('    brfalse ' + end_lbl)
-    out.append('    ldloc.s ' + str(acc_idx))
-    out.append('    ldloc.s ' + str(it_idx))
+    out.append('    ldloc ' + str(acc_idx))
+    out.append('    ldloc ' + str(it_idx))
     out.append("    callvirt instance " + elem_iltype + " " + gen_class + "::"
                + "'System.Collections.Generic.IEnumerator<" + elem_iltype + ">.get_Current'()")
     out.append('    callvirt instance void ' + list_il + '::Add(!0)')
     out.append('    br ' + start_lbl)
     out.append('  ' + end_lbl + ':')
-    out.append('    ldloc.s ' + str(acc_idx))
+    out.append('    ldloc ' + str(acc_idx))
     return 1
 
 

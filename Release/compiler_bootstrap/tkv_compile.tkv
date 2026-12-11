@@ -5106,7 +5106,7 @@ def build_generic_main(sig: "TkvSig", class_name: "str", module_globals: "dict[s
         # goi ToString() - instance method tren value type - cung ly do da
         # ap dung cho str() builtin trong il_codegen.py.
         body.append('    stloc.0')
-        body.append('    ldloca.s 0')
+        body.append('    ldloca 0')
         for op in _cli_print_seq(ret_dtype):
             body.append('    ' + op)
         if ret_dtype in ('f32', 'f64'):

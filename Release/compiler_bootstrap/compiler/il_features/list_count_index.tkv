@@ -95,25 +95,25 @@ def codegen_assign_list_count(stmt: "i32", scope: "Scope", body: "list[str]", bo
 
     # target_val = <bieu thuc x>  (tinh 1 LAN duy nhat)
     compile_expr(lay_nut(stmt, 'target_node'), scope, body, list_ta.dtype, ctx)
-    body.append(f'    stloc.s {target_idx}')
+    body.append(f'    stloc {target_idx}')
     # idx = 0
     body.append('    ldc.i4.0')
-    body.append(f'    stloc.s {idx_idx}')
+    body.append(f'    stloc {idx_idx}')
     # counter (chinh la bien 'name') = 0
     body.append('    ldc.i4.0')
     store_var(lay_str(stmt, 'name'), scope, body)
 
     body.append(f'  {start_lbl}:')
     # if (idx >= list.Count) goto end
-    body.append(f'    ldloc.s {idx_idx}')
+    body.append(f'    ldloc {idx_idx}')
     load_var_ref(lay_str(stmt, 'list_name'), scope, body)
     body.append(f'    callvirt instance int32 {list_type}::get_Count()')
     body.append(f'    bge {end_lbl}')
     # if (list[idx] != target_val) goto next
     load_var_ref(lay_str(stmt, 'list_name'), scope, body)
-    body.append(f'    ldloc.s {idx_idx}')
+    body.append(f'    ldloc {idx_idx}')
     body.append(f'    callvirt instance !0 {list_type}::get_Item(int32)')
-    body.append(f'    ldloc.s {target_idx}')
+    body.append(f'    ldloc {target_idx}')
     if list_ta.dtype == 'str':
         # BUG THAT (phat hien 2026-08-03 qua test nhom 6, CO SAN tu truoc -
         # khong phai do 0.2 gay ra): 'ceq' tren 2 tham chieu string la so
@@ -141,10 +141,10 @@ def codegen_assign_list_count(stmt: "i32", scope: "Scope", body: "list[str]", bo
     store_var(lay_str(stmt, 'name'), scope, body)
     # idx += 1; loop
     body.append(f'  {next_lbl}:')
-    body.append(f'    ldloc.s {idx_idx}')
+    body.append(f'    ldloc {idx_idx}')
     body.append('    ldc.i4.1')
     body.append('    add')
-    body.append(f'    stloc.s {idx_idx}')
+    body.append(f'    stloc {idx_idx}')
     body.append(f'    br {start_lbl}')
     body.append(f'  {end_lbl}:')
 

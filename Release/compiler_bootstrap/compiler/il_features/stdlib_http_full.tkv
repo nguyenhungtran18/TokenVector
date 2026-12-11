@@ -101,53 +101,53 @@ def _emit_apply_request_headers(args: "list[TkvNode]", scope: "Scope", out: "lis
     ctx.compile_expr(args[3], scope, out, 'str', ctx)
     out.append(f'    newobj instance void {_LIST_KVP}::.ctor(class '
                '[mscorlib]System.Collections.Generic.IEnumerable`1<!0>)')
-    out.append(f'    stloc.s {items_idx}')
+    out.append(f'    stloc {items_idx}')
     out.append('    ldc.i4.0')
-    out.append(f'    stloc.s {i_idx}')
+    out.append(f'    stloc {i_idx}')
     out.append(f'  {start_lbl}:')
-    out.append(f'    ldloc.s {i_idx}')
-    out.append(f'    ldloc.s {items_idx}')
+    out.append(f'    ldloc {i_idx}')
+    out.append(f'    ldloc {items_idx}')
     out.append(f'    callvirt instance int32 {_LIST_KVP}::get_Count()')
     out.append(f'    bge {end_lbl}')
-    out.append(f'    ldloc.s {items_idx}')
-    out.append(f'    ldloc.s {i_idx}')
+    out.append(f'    ldloc {items_idx}')
+    out.append(f'    ldloc {i_idx}')
     out.append(f'    callvirt instance !0 {_LIST_KVP}::get_Item(int32)')
-    out.append(f'    stloc.s {pair_idx}')
+    out.append(f'    stloc {pair_idx}')
 
     for j, (lower_name, setter) in enumerate(_RESTRICTED_SETTERS):
         skip_lbl = f'{pre}_notr{j}'
-        out.append(f'    ldloca.s {pair_idx}')
+        out.append(f'    ldloca {pair_idx}')
         out.append(f'    call instance !0 {_KVP_SS}::get_Key()')
         out.append('    callvirt instance string [mscorlib]System.String::ToLowerInvariant()')
         out.append(f'    ldstr "{lower_name}"')
         out.append('    call bool [mscorlib]System.String::Equals(string, string)')
         out.append(f'    brfalse {skip_lbl}')
-        out.append(f'    ldloc.s {req_idx}')
-        out.append(f'    ldloca.s {pair_idx}')
+        out.append(f'    ldloc {req_idx}')
+        out.append(f'    ldloca {pair_idx}')
         out.append(f'    call instance !1 {_KVP_SS}::get_Value()')
         out.append(f'    callvirt instance void [System]System.Net.HttpWebRequest::{setter}(string)')
         out.append(f'    br {next_lbl}')
         out.append(f'  {skip_lbl}:')
 
-    out.append(f'    ldloc.s {req_idx}')
+    out.append(f'    ldloc {req_idx}')
     out.append('    callvirt instance class [System]System.Net.WebHeaderCollection '
                '[System]System.Net.WebRequest::get_Headers()')
-    out.append(f'    ldloca.s {pair_idx}')
+    out.append(f'    ldloca {pair_idx}')
     out.append(f'    call instance !0 {_KVP_SS}::get_Key()')
-    out.append(f'    ldloca.s {pair_idx}')
+    out.append(f'    ldloca {pair_idx}')
     out.append(f'    call instance !1 {_KVP_SS}::get_Value()')
     out.append('    callvirt instance void [System]System.Net.WebHeaderCollection::Set(string, string)')
     out.append(f'  {next_lbl}:')
-    out.append(f'    ldloc.s {i_idx}')
+    out.append(f'    ldloc {i_idx}')
     out.append('    ldc.i4.1')
     out.append('    add')
-    out.append(f'    stloc.s {i_idx}')
+    out.append(f'    stloc {i_idx}')
     out.append(f'    br {start_lbl}')
     out.append(f'  {end_lbl}:')
 
 
 def _emit_dict_set(out: "list[str]", result_idx: "i32", key_lines: "list[str]", value_lines: "list[str]"):
-    out.append(f'    ldloc.s {result_idx}')
+    out.append(f'    ldloc {result_idx}')
     out.extend(key_lines)
     out.extend(value_lines)
     out.append(f'    callvirt instance void {_DICT_SS}::set_Item(!0, !1)')
@@ -171,15 +171,15 @@ def push_http_request(args: "list[TkvNode]", scope: "Scope", out: "list[str]", d
     rethrow_lbl = f'{pre}_haveresp'
 
     out.append(f'    newobj instance void {_DICT_SS}::.ctor()')
-    out.append(f'    stloc.s {result_idx}')
+    out.append(f'    stloc {result_idx}')
 
     # req = (HttpWebRequest)WebRequest.Create(url); req.Method = "<METHOD>"
     ctx.compile_expr(args[1], scope, out, 'str', ctx)
     out.append('    call class [System]System.Net.WebRequest '
                '[System]System.Net.WebRequest::Create(string)')
     out.append('    castclass [System]System.Net.HttpWebRequest')
-    out.append(f'    stloc.s {req_idx}')
-    out.append(f'    ldloc.s {req_idx}')
+    out.append(f'    stloc {req_idx}')
+    out.append(f'    ldloc {req_idx}')
     out.append(f'    ldstr "{method}"')
     out.append('    callvirt instance void [System]System.Net.WebRequest::set_Method(string)')
 
@@ -187,7 +187,7 @@ def push_http_request(args: "list[TkvNode]", scope: "Scope", out: "list[str]", d
 
     if method in _METHODS_WITH_BODY:
         # StreamWriter tren request stream; Close() day du lieu di.
-        out.append(f'    ldloc.s {req_idx}')
+        out.append(f'    ldloc {req_idx}')
         out.append('    callvirt instance class [mscorlib]System.IO.Stream '
                    '[System]System.Net.WebRequest::GetRequestStream()')
         out.append('    newobj instance void [mscorlib]System.IO.StreamWriter::.ctor('
@@ -201,11 +201,11 @@ def push_http_request(args: "list[TkvNode]", scope: "Scope", out: "list[str]", d
     # -> ma loi >= 400 KHONG lam chuong trinh chet, van doc duoc status/body.
     out.append('    .try')
     out.append('    {')
-    out.append(f'      ldloc.s {req_idx}')
+    out.append(f'      ldloc {req_idx}')
     out.append('      callvirt instance class [System]System.Net.WebResponse '
                '[System]System.Net.WebRequest::GetResponse()')
     out.append('      castclass [System]System.Net.HttpWebResponse')
-    out.append(f'      stloc.s {resp_idx}')
+    out.append(f'      stloc {resp_idx}')
     out.append(f'      leave {after_lbl}')
     out.append('    }')
     out.append('    catch [System]System.Net.WebException')
@@ -220,20 +220,20 @@ def push_http_request(args: "list[TkvNode]", scope: "Scope", out: "list[str]", d
     out.append('      rethrow')
     out.append(f'    {rethrow_lbl}:')
     out.append('      castclass [System]System.Net.HttpWebResponse')
-    out.append(f'      stloc.s {resp_idx}')
+    out.append(f'      stloc {resp_idx}')
     out.append(f'      leave {after_lbl}')
     out.append('    }')
     out.append(f'  {after_lbl}:')
 
     # result["status"] = (int)resp.StatusCode
-    out.append(f'    ldloc.s {resp_idx}')
+    out.append(f'    ldloc {resp_idx}')
     out.append('    callvirt instance valuetype [System]System.Net.HttpStatusCode '
                '[System]System.Net.HttpWebResponse::get_StatusCode()')
-    out.append(f'    stloc.s {status_idx}')
+    out.append(f'    stloc {status_idx}')
     _emit_dict_set(
         out, result_idx,
         ['    ldstr "status"'],
-        ([f'    ldloca.s {status_idx}',
+        ([f'    ldloca {status_idx}',
                             '    call class [mscorlib]System.Globalization.CultureInfo '
                             '[mscorlib]System.Globalization.CultureInfo::get_InvariantCulture()',
                             '    call instance string [mscorlib]System.Int32::ToString('
@@ -243,7 +243,7 @@ def push_http_request(args: "list[TkvNode]", scope: "Scope", out: "list[str]", d
     _emit_dict_set(
         out, result_idx,
         ['    ldstr "body"'],
-        ([f'    ldloc.s {resp_idx}',
+        ([f'    ldloc {resp_idx}',
                             '    callvirt instance class [mscorlib]System.IO.Stream '
                             '[System]System.Net.WebResponse::GetResponseStream()',
                             '    newobj instance void [mscorlib]System.IO.StreamReader::.ctor('
@@ -251,47 +251,47 @@ def push_http_request(args: "list[TkvNode]", scope: "Scope", out: "list[str]", d
                             '    callvirt instance string [mscorlib]System.IO.TextReader::ReadToEnd()']))
 
     # keys = new List<string>(resp.Headers.AllKeys); moi key -> "header:<ten>"
-    out.append(f'    ldloc.s {resp_idx}')
+    out.append(f'    ldloc {resp_idx}')
     out.append('    callvirt instance class [System]System.Net.WebHeaderCollection '
                '[System]System.Net.WebResponse::get_Headers()')
     out.append('    callvirt instance string[] '
                '[System]System.Net.WebHeaderCollection::get_AllKeys()')
     out.append(f'    newobj instance void {_LIST_STR}::.ctor(class '
                '[mscorlib]System.Collections.Generic.IEnumerable`1<!0>)')
-    out.append(f'    stloc.s {keys_idx}')
+    out.append(f'    stloc {keys_idx}')
     out.append('    ldc.i4.0')
-    out.append(f'    stloc.s {i_idx}')
+    out.append(f'    stloc {i_idx}')
     out.append(f'  {hstart_lbl}:')
-    out.append(f'    ldloc.s {i_idx}')
-    out.append(f'    ldloc.s {keys_idx}')
+    out.append(f'    ldloc {i_idx}')
+    out.append(f'    ldloc {keys_idx}')
     out.append(f'    callvirt instance int32 {_LIST_STR}::get_Count()')
     out.append(f'    bge {hend_lbl}')
-    out.append(f'    ldloc.s {keys_idx}')
-    out.append(f'    ldloc.s {i_idx}')
+    out.append(f'    ldloc {keys_idx}')
+    out.append(f'    ldloc {i_idx}')
     out.append(f'    callvirt instance !0 {_LIST_STR}::get_Item(int32)')
-    out.append(f'    stloc.s {key_idx}')
+    out.append(f'    stloc {key_idx}')
     _emit_dict_set(
         out, result_idx,
         (['    ldstr "header:"',
-                            f'    ldloc.s {key_idx}',
+                            f'    ldloc {key_idx}',
                             '    callvirt instance string '
                             '[mscorlib]System.String::ToLowerInvariant()',
                             '    call string [mscorlib]System.String::Concat(string, string)']),
-        ([f'    ldloc.s {resp_idx}',
+        ([f'    ldloc {resp_idx}',
                             '    callvirt instance class [System]System.Net.WebHeaderCollection '
                             '[System]System.Net.WebResponse::get_Headers()',
-                            f'    ldloc.s {key_idx}',
+                            f'    ldloc {key_idx}',
                             '    callvirt instance string '
                             '[System]System.Net.WebHeaderCollection::Get(string)']))
-    out.append(f'    ldloc.s {i_idx}')
+    out.append(f'    ldloc {i_idx}')
     out.append('    ldc.i4.1')
     out.append('    add')
-    out.append(f'    stloc.s {i_idx}')
+    out.append(f'    stloc {i_idx}')
     out.append(f'    br {hstart_lbl}')
     out.append(f'  {hend_lbl}:')
-    out.append(f'    ldloc.s {resp_idx}')
+    out.append(f'    ldloc {resp_idx}')
     out.append('    callvirt instance void [System]System.Net.WebResponse::Close()')
-    out.append(f'    ldloc.s {result_idx}')
+    out.append(f'    ldloc {result_idx}')
 
 
 def bootstrap_stdlib_http_full(reg: "Registry"):

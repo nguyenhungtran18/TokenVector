@@ -194,8 +194,8 @@ def _ensure_class_slice(ctx: "Ctx"):
         '  TKVSL_SOK:',
         '    ldarg.0', '    callvirt instance int32 class [mscorlib]System.Collections.Generic.List`1<!!0>::get_Count()', '    stloc.1',
         '    newobj instance void class [mscorlib]System.Collections.Generic.List`1<!!0>::.ctor()', '    stloc.0',
-        '    ldarg.1', '    ldarg.s fl', '    ldarg.3', '    ldloc.1', '    call int32 TkvSlice::Lo(int32, int32, int32, int32)', '    stloc.2',
-        '    ldarg.2', '    ldarg.s fl', '    ldarg.3', '    ldloc.1', '    call int32 TkvSlice::Hi(int32, int32, int32, int32)', '    stloc.3',
+        '    ldarg.1', '    ldarg fl', '    ldarg.3', '    ldloc.1', '    call int32 TkvSlice::Lo(int32, int32, int32, int32)', '    stloc.2',
+        '    ldarg.2', '    ldarg fl', '    ldarg.3', '    ldloc.1', '    call int32 TkvSlice::Hi(int32, int32, int32, int32)', '    stloc.3',
         '  TKVSL_LP:',
         '    ldarg.3', '    ldc.i4.0', '    blt TKVSL_LD',
         '    ldloc.2', '    ldloc.3', '    bge TKVSL_LE', '    br TKVSL_LB2',
@@ -217,52 +217,52 @@ def _ensure_class_slice(ctx: "Ctx"):
         '                  class [mscorlib]System.Reflection.FieldInfo fS)',
         # n <= 0 hoac source rong -> list rong (giu hanh vi cu: vong i>=n ngay)
         '    ldarg.1', '    ldc.i4.0', '    ble TKVSL_RZ',
-        '    ldarg.0', '    callvirt instance int32 class [mscorlib]System.Collections.Generic.List`1<!!0>::get_Count()', '    stloc.s 2',
-        '    ldloc.s 2', '    brfalse TKVSL_RZ',
-        '    ldloc.s 2', '    ldarg.1', '    mul', '    conv.ovf.i4', '    stloc.s 4',
+        '    ldarg.0', '    callvirt instance int32 class [mscorlib]System.Collections.Generic.List`1<!!0>::get_Count()', '    stloc 2',
+        '    ldloc 2', '    brfalse TKVSL_RZ',
+        '    ldloc 2', '    ldarg.1', '    mul', '    conv.ovf.i4', '    stloc 4',
         # total >= 64: MAN array + Array.Copy nhan DOI (1.6MB bang memmove)
         # + reflection '_items' / '_size' de gan List tro truc tiep vao mang
         # (khong AddCall 200k lan, khong tao list thu 2). Do that: 0.99ms ->
         # 0.3-0.4ms tren Framework 4.8. total < 64: giu nguyen duong Add cu.
-        '    ldloc.s 4', '    ldc.i4.s 64', '    blt TKVSL_OLD',
-        '    ldloc.s 4', '    newarr !!0', '    stloc.s 5',
+        '    ldloc 4', '    ldc.i4.s 64', '    blt TKVSL_OLD',
+        '    ldloc 4', '    newarr !!0', '    stloc 5',
         # Phase A: copy cnt phan tu dau tien (s[i] = arr[i]) bang stelem.any -
         # cho [chunk]*n voi cnt==1 chi la 1 phep gan.
-        '    ldloc.s 2', '    ldloc.s 4', '    call int32 [mscorlib]System.Math::Min(int32, int32)', '    stloc.s 7',
+        '    ldloc 2', '    ldloc 4', '    call int32 [mscorlib]System.Math::Min(int32, int32)', '    stloc 7',
         '    ldc.i4.0', '    stloc.1',
         '  TKVSL_RL0:',
-        '    ldloc.1', '    ldloc.s 7', '    bge TKVSL_RL0D',
-        '    ldloc.s 5', '    ldloc.1',
+        '    ldloc.1', '    ldloc 7', '    bge TKVSL_RL0D',
+        '    ldloc 5', '    ldloc.1',
         '    ldarg.0', '    ldloc.1', '    callvirt instance !0 class [mscorlib]System.Collections.Generic.List`1<!!0>::get_Item(int32)',
         '    stelem.any !!0',
         '    ldloc.1', '    ldc.i4.1', '    add', '    stloc.1', '    br TKVSL_RL0',
         '  TKVSL_RL0D:',
-        '    ldloc.s 7', '    stloc.s 6',
+        '    ldloc 7', '    stloc 6',
         # Phase B: nhan doi: src[0..filled) -> dst[filled..filled+m)
         '  TKVSL_RL1:',
-        '    ldloc.s 6', '    ldloc.s 4', '    bge TKVSL_RHW',
-        '    ldloc.s 4', '    ldloc.s 6', '    sub', '    ldloc.s 6', '    call int32 [mscorlib]System.Math::Min(int32, int32)', '    stloc.s 7',
-        '    ldloc.s 5', '    ldc.i4.0', '    ldloc.s 5', '    ldloc.s 6', '    ldloc.s 7',
+        '    ldloc 6', '    ldloc 4', '    bge TKVSL_RHW',
+        '    ldloc 4', '    ldloc 6', '    sub', '    ldloc 6', '    call int32 [mscorlib]System.Math::Min(int32, int32)', '    stloc 7',
+        '    ldloc 5', '    ldc.i4.0', '    ldloc 5', '    ldloc 6', '    ldloc 7',
         '    call void [mscorlib]System.Array::Copy(class [mscorlib]System.Array, int32, class [mscorlib]System.Array, int32, int32)',
-        '    ldloc.s 6', '    ldloc.s 7', '    add', '    stloc.s 6', '    br TKVSL_RL1',
+        '    ldloc 6', '    ldloc 7', '    add', '    stloc 6', '    br TKVSL_RL1',
         # Phase C: boc mang vao List qua reflection ('_items' tro dung mang,
         # '_size' = total). Compiler da dung reflection '_items' o simd_feature.
         '  TKVSL_RHW:',
         '    ldtoken class [mscorlib]System.Collections.Generic.List`1<!!0>',
         '    call class [mscorlib]System.Type [mscorlib]System.Type::GetTypeFromHandle(valuetype [mscorlib]System.RuntimeTypeHandle)',
-        '    stloc.s 8',
-        '    ldloc.s 8', '    ldstr "_items"', '    ldc.i4 36',
+        '    stloc 8',
+        '    ldloc 8', '    ldstr "_items"', '    ldc.i4 36',
         '    callvirt instance class [mscorlib]System.Reflection.FieldInfo [mscorlib]System.Type::GetField(string, valuetype [mscorlib]System.Reflection.BindingFlags)',
-        '    stloc.s 9',
-        '    ldloc.s 8', '    ldstr "_size"', '    ldc.i4 36',
+        '    stloc 9',
+        '    ldloc 8', '    ldstr "_size"', '    ldc.i4 36',
         '    callvirt instance class [mscorlib]System.Reflection.FieldInfo [mscorlib]System.Type::GetField(string, valuetype [mscorlib]System.Reflection.BindingFlags)',
-        '    stloc.s 10',
-        '    ldloc.s 4',
+        '    stloc 10',
+        '    ldloc 4',
         '    newobj instance void class [mscorlib]System.Collections.Generic.List`1<!!0>::.ctor(int32)',
         '    stloc.0',
-        '    ldloc.s 9', '    ldloc.0', '    ldloc.s 5',
+        '    ldloc 9', '    ldloc.0', '    ldloc 5',
         '    callvirt instance void [mscorlib]System.Reflection.FieldInfo::SetValue(object, object)',
-        '    ldloc.s 10', '    ldloc.0', '    ldloc.s 4', '    box int32',
+        '    ldloc 10', '    ldloc.0', '    ldloc 4', '    box int32',
         '    callvirt instance void [mscorlib]System.Reflection.FieldInfo::SetValue(object, object)',
         '    ldloc.0', '    ret',
         # total < 64: duong cu (Add/AddRange), van dung cnt tu TKVSL_OLD
@@ -270,11 +270,11 @@ def _ensure_class_slice(ctx: "Ctx"):
         # PRE-SIZE r = new List<T>(cnt * n): RepL cu AddRange khong presize,
         # moi lan grow + dispatch interface -> [chunk]*n 200k = 13.2ms (cham
         # hon append 5.8ms). Sau presize cac Add/AddRange khong con grow nua.
-        '    ldloc.s 2', '    ldarg.1', '    mul', '    conv.ovf.i4',
+        '    ldloc 2', '    ldarg.1', '    mul', '    conv.ovf.i4',
         '    newobj instance void class [mscorlib]System.Collections.Generic.List`1<!!0>::.ctor(int32)',
         '    stloc.0',
         # cnt == 1 (truong hop '[chunk]*n'): hoist s[0] ra v, r.Add(v) n lan
-        '    ldloc.s 2', '    ldc.i4.1', '    bne.un TKVSL_RW',
+        '    ldloc 2', '    ldc.i4.1', '    bne.un TKVSL_RW',
         '    ldarg.0', '    ldc.i4.0', '    callvirt instance !0 class [mscorlib]System.Collections.Generic.List`1<!!0>::get_Item(int32)',
         '    stloc.3',
         '    ldc.i4.0', '    stloc.1',
@@ -301,8 +301,8 @@ def _ensure_class_slice(ctx: "Ctx"):
         '  TKVSL_TOK:',
         '    ldarg.0', '    callvirt instance int32 [mscorlib]System.String::get_Length()', '    stloc.1',
         '    newobj instance void [mscorlib]System.Text.StringBuilder::.ctor()', '    stloc.0',
-        '    ldarg.1', '    ldarg.s fl', '    ldarg.3', '    ldloc.1', '    call int32 TkvSlice::Lo(int32, int32, int32, int32)', '    stloc.2',
-        '    ldarg.2', '    ldarg.s fl', '    ldarg.3', '    ldloc.1', '    call int32 TkvSlice::Hi(int32, int32, int32, int32)', '    stloc.3',
+        '    ldarg.1', '    ldarg fl', '    ldarg.3', '    ldloc.1', '    call int32 TkvSlice::Lo(int32, int32, int32, int32)', '    stloc.2',
+        '    ldarg.2', '    ldarg fl', '    ldarg.3', '    ldloc.1', '    call int32 TkvSlice::Hi(int32, int32, int32, int32)', '    stloc.3',
         '  TKVSL_SP:',
         '    ldarg.3', '    ldc.i4.0', '    blt TKVSL_SD',
         '    ldloc.2', '    ldloc.3', '    bge TKVSL_SE', '    br TKVSL_SB',
@@ -476,12 +476,12 @@ def compile_slice(node: "TkvNode", scope: "Scope", out: "list[str]", dtype: "str
         out.append(f'    call int32 {_SLICE_CLASS}::Norm(int32, int32)')
 
     _emit_bound(start_node, default_is_count=False)
-    out.append(f'    stloc.s {start_idx}')
+    out.append(f'    stloc {start_idx}')
 
     load_var_ref(src_name, scope, out)
-    out.append(f'    ldloc.s {start_idx}')
+    out.append(f'    ldloc {start_idx}')
     _emit_bound(stop_node, default_is_count=True)
-    out.append(f'    ldloc.s {start_idx}')
+    out.append(f'    ldloc {start_idx}')
     out.append(f'    call int32 {_SLICE_CLASS}::Cnt(int32, int32)')
     out.append(f'    {slice_call}')
 

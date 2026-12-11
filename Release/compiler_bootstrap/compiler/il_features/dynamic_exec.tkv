@@ -67,10 +67,10 @@ DYNAMIC_EXEC_CIL_HELPERS = '''  .method public static int32 TkvEvalCode(string e
     callvirt instance string [mscorlib]System.String::Substring(int32)
     callvirt instance string [mscorlib]System.String::Trim()
     call int32 [mscorlib]System.Int32::Parse(string)
-    stloc.s 4
+    stloc 4
 
     ldloc.3
-    ldloc.s 4
+    ldloc 4
     add
     ret
 

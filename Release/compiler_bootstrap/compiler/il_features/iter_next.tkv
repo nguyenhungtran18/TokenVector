@@ -159,26 +159,26 @@ def _src_from_str(src_name: "str", scope: "Scope", body: "list[str]", ctx: "Ctx"
     start_lbl = f'{pre}_striter{n}_start'
     end_lbl = f'{pre}_striter{n}_end'
     body.append(f'    newobj instance void {list_type}::.ctor()')
-    body.append(f'    stloc.s {src_idx}')
+    body.append(f'    stloc {src_idx}')
     body.append('    ldc.i4.0')
-    body.append(f'    stloc.s {idx_idx}')
+    body.append(f'    stloc {idx_idx}')
     body.append(f'  {start_lbl}:')
-    body.append(f'    ldloc.s {idx_idx}')
+    body.append(f'    ldloc {idx_idx}')
     ctx.load_var_ref(src_name, scope, body)
     body.append('    callvirt instance int32 [mscorlib]System.String::get_Length()')
     body.append(f'    bge {end_lbl}')
-    body.append(f'    ldloc.s {src_idx}')
+    body.append(f'    ldloc {src_idx}')
     ctx.load_var_ref(src_name, scope, body)
-    body.append(f'    ldloc.s {idx_idx}')
+    body.append(f'    ldloc {idx_idx}')
     body.append('    ldc.i4.1')
     body.append('    callvirt instance string [mscorlib]System.String::'
                 'Substring(int32, int32)')
     body.append('    callvirt instance void '
                 f'{list_type}::Add(!0)')
-    body.append(f'    ldloc.s {idx_idx}')
+    body.append(f'    ldloc {idx_idx}')
     body.append('    ldc.i4.1')
     body.append('    add')
-    body.append(f'    stloc.s {idx_idx}')
+    body.append(f'    stloc {idx_idx}')
     body.append(f'    br {start_lbl}')
     body.append(f'  {end_lbl}:')
 
@@ -203,13 +203,13 @@ def codegen_assign_iter(stmt: "i32", scope: "Scope", body: "list[str]", body_dty
     list_type = ctx.il_type_str(src_list_ta, ctx.records)
     if src_ta.shape_ten == 'list':
         ctx.load_var_ref(src_name, scope, body)
-        body.append(f'    stloc.s {src_idx}')
+        body.append(f'    stloc {src_idx}')
     elif src_ta.shape_ten in ('set', 'frozenset'):
         # HashSet<T> -> List<T>: 1 lenh chuyen doi (giong `_loop_prelude`).
         ctx.load_var_ref(src_name, scope, body)
         body.append(f'    newobj instance void {list_type}::.ctor(class '
                     '[mscorlib]System.Collections.Generic.IEnumerable`1<!0>)')
-        body.append(f'    stloc.s {src_idx}')
+        body.append(f'    stloc {src_idx}')
     elif src_ta.shape_ten in ('dict', 'defaultdict', 'counter'):
         # Dictionary<K,V> -> List<KHOA> (dung nghia Python: `for k in d` cho
         # khoa).
@@ -244,18 +244,18 @@ def codegen_assign_iter(stmt: "i32", scope: "Scope", body: "list[str]", body_dty
         end_lbl = f'{pre}_diter{n}_end'
         ctx.load_var_ref(src_name, scope, body)
         body.append(f'    callvirt instance {enum_ph} {dict_type}::GetEnumerator()')
-        body.append(f'    stloc.s {en_idx}')
+        body.append(f'    stloc {en_idx}')
         body.append(f'    newobj instance void {list_type}::.ctor()')
-        body.append(f'    stloc.s {src_idx}')
+        body.append(f'    stloc {src_idx}')
         body.append(f'  {start_lbl}:')
-        body.append(f'    ldloca.s {en_idx}')
+        body.append(f'    ldloca {en_idx}')
         body.append(f'    call instance bool {enum_type}::MoveNext()')
         body.append(f'    brfalse {end_lbl}')
-        body.append(f'    ldloca.s {en_idx}')
+        body.append(f'    ldloca {en_idx}')
         body.append(f'    call instance {kv_ph} {enum_type}::get_Current()')
-        body.append(f'    stloc.s {kv_idx}')
-        body.append(f'    ldloc.s {src_idx}')
-        body.append(f'    ldloca.s {kv_idx}')
+        body.append(f'    stloc {kv_idx}')
+        body.append(f'    ldloc {src_idx}')
+        body.append(f'    ldloca {kv_idx}')
         body.append(f'    call instance !0 {kv_type}::get_Key()')
         body.append(f'    callvirt instance void {list_type}::Add(!0)')
         body.append(f'    br {start_lbl}')
@@ -265,7 +265,7 @@ def codegen_assign_iter(stmt: "i32", scope: "Scope", body: "list[str]", body_dty
         idx_idx = _rbix.idx
         _src_from_str(src_name, scope, body, ctx, src_idx, idx_idx, list_type)
     body.append('    ldc.i4.0')
-    body.append(f'    stloc.s {pos_idx}')
+    body.append(f'    stloc {pos_idx}')
     body.append('    ldc.i4.0')
     ctx.store_var(lay_str(stmt,'name'), scope, body)
 
@@ -373,18 +373,18 @@ def push_next(args: "list[TkvNode]", scope: "Scope", out: "list[str]", dtype: "s
     end_lbl = f'{pre}_next{n}_end'
 
     # if (pos >= src.Count) goto exhausted
-    out.append(f'    ldloc.s {pos_idx}')
-    out.append(f'    ldloc.s {src_idx}')
+    out.append(f'    ldloc {pos_idx}')
+    out.append(f'    ldloc {src_idx}')
     out.append(f'    callvirt instance int32 {list_type}::get_Count()')
     out.append(f'    bge {exh_lbl}')
     # --- nhanh con du lieu: day src[pos] len stack, roi tang con tro
-    out.append(f'    ldloc.s {src_idx}')
-    out.append(f'    ldloc.s {pos_idx}')
+    out.append(f'    ldloc {src_idx}')
+    out.append(f'    ldloc {pos_idx}')
     out.append(f'    callvirt instance !0 {list_type}::get_Item(int32)')
-    out.append(f'    ldloc.s {pos_idx}')
+    out.append(f'    ldloc {pos_idx}')
     out.append('    ldc.i4.1')
     out.append('    add')
-    out.append(f'    stloc.s {pos_idx}')
+    out.append(f'    stloc {pos_idx}')
     out.append(f'    br {end_lbl}')
     out.append(f'  {exh_lbl}:')
     if len(args) == 2:

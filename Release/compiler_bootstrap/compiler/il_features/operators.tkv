@@ -110,77 +110,77 @@ def _emit_int_floor_div_or_mod(node: "TkvNode", op: "str", left: "TkvNode", righ
     compile_expr(left, scope, out, dtype, ctx)
     if conv_tmp != '':
         out.append(conv_tmp)
-    out.append(f'    stloc.s {a_idx}')
+    out.append(f'    stloc {a_idx}')
     compile_expr(right, scope, out, dtype, ctx)
     if conv_tmp != '':
         out.append(conv_tmp)
-    out.append(f'    stloc.s {b_idx}')
-    out.append(f'    ldloc.s {a_idx}')
+    out.append(f'    stloc {b_idx}')
+    out.append(f'    ldloc {a_idx}')
     if conv_op != '':
         out.append(conv_op)
-    out.append(f'    ldloc.s {b_idx}')
+    out.append(f'    ldloc {b_idx}')
     if conv_op != '':
         out.append(conv_op)
     out.append('    div')
     if conv_tmp != '':
         out.append(conv_tmp)
-    out.append(f'    stloc.s {q_idx}')
-    out.append(f'    ldloc.s {a_idx}')
+    out.append(f'    stloc {q_idx}')
+    out.append(f'    ldloc {a_idx}')
     if conv_op != '':
         out.append(conv_op)
-    out.append(f'    ldloc.s {b_idx}')
+    out.append(f'    ldloc {b_idx}')
     if conv_op != '':
         out.append(conv_op)
     out.append('    rem')
     if conv_tmp != '':
         out.append(conv_tmp)
-    out.append(f'    stloc.s {r_idx}')
+    out.append(f'    stloc {r_idx}')
 
     ctx.label_counter[0] += 1
     n = ctx.label_counter[0]
     done_lbl = f"{ctx.prefix}_idiv{n}_done"
 
     # Khong can chinh khi r == 0 (chia het).
-    out.append(f'    ldloc.s {r_idx}')
+    out.append(f'    ldloc {r_idx}')
     if conv_op != '':
         out.append(conv_op)
     out.append(zero)
     out.append(f'    beq {done_lbl}')
     # Khong can chinh khi 2 ve CUNG DAU.
     if op == '//':
-        out.append(f'    ldloc.s {a_idx}')
+        out.append(f'    ldloc {a_idx}')
     else:
-        out.append(f'    ldloc.s {r_idx}')
+        out.append(f'    ldloc {r_idx}')
     if conv_op != '':
         out.append(conv_op)
-    out.append(f'    ldloc.s {b_idx}')
+    out.append(f'    ldloc {b_idx}')
     if conv_op != '':
         out.append(conv_op)
     out.append('    xor')
     out.append(zero)
     out.append(f'    bge {done_lbl}')
     if op == '//':
-        out.append(f'    ldloc.s {q_idx}')
+        out.append(f'    ldloc {q_idx}')
         if conv_op != '':
             out.append(conv_op)
         out.append(one)
         out.append('    sub')
         if conv_tmp != '':
             out.append(conv_tmp)
-        out.append(f'    stloc.s {q_idx}')
+        out.append(f'    stloc {q_idx}')
     else:
-        out.append(f'    ldloc.s {r_idx}')
+        out.append(f'    ldloc {r_idx}')
         if conv_op != '':
             out.append(conv_op)
-        out.append(f'    ldloc.s {b_idx}')
+        out.append(f'    ldloc {b_idx}')
         if conv_op != '':
             out.append(conv_op)
         out.append('    add')
         if conv_tmp != '':
             out.append(conv_tmp)
-        out.append(f'    stloc.s {r_idx}')
+        out.append(f'    stloc {r_idx}')
     out.append(f'  {done_lbl}:')
-    out.append(f'    ldloc.s {q_idx if op == "//" else r_idx}')
+    out.append(f'    ldloc {q_idx if op == "//" else r_idx}')
     if conv_op != '':
         out.append(conv_op)
 

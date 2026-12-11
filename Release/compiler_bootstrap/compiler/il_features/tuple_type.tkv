@@ -359,9 +359,9 @@ def codegen_tuple_assign(stmt: "i32", scope: "Scope", body: "list[str]", body_dt
         ctx.load_var_ref(list_name, scope, body)
         compile_expr(indices[0], scope, body, 'i32', ctx)
         body.append(f'    callvirt instance !0 {list_type}::get_Item(int32)')
-        body.append(f'    stloc.s {tmp_idx}')
+        body.append(f'    stloc {tmp_idx}')
         for i, t in enumerate(targets):
-            body.append(f'    ldloc.s {tmp_idx}')
+            body.append(f'    ldloc {tmp_idx}')
             body.append(f'    callvirt instance !{i} {tuple_type}::get_Item{i + 1}()')
             _luu_dich(t, dtypes[i], scope, body, ctx)
     elif len(rhs_nodes) == 1:
@@ -405,9 +405,9 @@ def codegen_tuple_assign(stmt: "i32", scope: "Scope", body: "list[str]", body_dt
         tuple_type = il_tupleN_type(dtypes, _ret_ta.tuple_tas, ctx.records, ctx.il_type_str)
         tmp_idx = scope.tra(f'__tupleassign{nid(stmt)}_tmp').idx
         compile_expr(call_node, scope, body, dtypes[0], ctx)
-        body.append(f'    stloc.s {tmp_idx}')
+        body.append(f'    stloc {tmp_idx}')
         for i, t in enumerate(targets):
-            body.append(f'    ldloc.s {tmp_idx}')
+            body.append(f'    ldloc {tmp_idx}')
             body.append(f'    callvirt instance !{i} {tuple_type}::get_Item{i + 1}()')
             _luu_dich(t, dtypes[i], scope, body, ctx)
     else:
@@ -419,10 +419,10 @@ def codegen_tuple_assign(stmt: "i32", scope: "Scope", body: "list[str]", body_dt
             tmp_idx = _rb.idx
             tmp_ta = _rb.ta
             compile_expr(rhs_node, scope, body, tmp_ta.dtype, ctx)
-            body.append(f'    stloc.s {tmp_idx}')
+            body.append(f'    stloc {tmp_idx}')
         for i, t in enumerate(targets):
             tmp_idx = scope.tra(f'__tupleassign{nid(stmt)}_t{i + 1}').idx
-            body.append(f'    ldloc.s {tmp_idx}')
+            body.append(f'    ldloc {tmp_idx}')
             store_var(t, scope, body)
 
 

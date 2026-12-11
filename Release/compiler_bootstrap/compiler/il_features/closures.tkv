@@ -285,7 +285,7 @@ def _gen_closure_class_il(closure_class: "str", captures: "list[(str,TypeAnn,str
     lines.append('    call instance void [mscorlib]System.Object::.ctor()')
     for i, (name, ta, cclass, mode) in enumerate(captures):
         lines.append('    ldarg.0')
-        lines.append(f'    ldarg.s {i + 1}')
+        lines.append(f'    ldarg {i + 1}')
         lines.append(f'    stfld {_kieu_truong_cell(ta, cclass, mode, ctx)} {closure_class}::{ctx.il_ident(name)}')
     lines.append('    ret')
     lines.append('  }')
@@ -346,7 +346,7 @@ def codegen_nested_def(stmt: "i32", scope: "Scope", body: "list[str]", body_dtyp
             ctx.load_var_ref(captured_name, scope, body)
     body.append(f'    newobj instance void {closure_class}::.ctor({ctor_params_il})')
     hidden_idx = scope.tra(hidden_local).idx
-    body.append(f'    stloc.s {hidden_idx}')
+    body.append(f'    stloc {hidden_idx}')
 
 
 def bootstrap_closures(reg: "Registry"):

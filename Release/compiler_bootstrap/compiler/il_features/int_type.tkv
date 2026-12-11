@@ -360,9 +360,9 @@ def _gen_tkvint_class_il() -> "list[str]":
     lines += _m(
         f'{v} FromI64(int64 v)',
         [f'    .locals init ({v} r)',
-        '    ldloca.s r', '    ldarg.0', f'    stfld int64 {TKVINT_CLASS}::lo',
-        '    ldloca.s r', '    ldnull', f'    stfld object {TKVINT_CLASS}::big',
-        '    ldloc.s r', '    ret'])
+        '    ldloca r', '    ldarg.0', f'    stfld int64 {TKVINT_CLASS}::lo',
+        '    ldloca r', '    ldnull', f'    stfld object {TKVINT_CLASS}::big',
+        '    ldloc r', '    ret'])
 
     # InvariantCulture BAT BUOC: may nay locale vi-VN va du an DA co bug
     # THAT y het voi Single.Parse (xem STATUS.md). Parse(string) mot tham
@@ -392,25 +392,25 @@ def _gen_tkvint_class_il() -> "list[str]":
         '    ldarg.0', f'    ldc.i8 {INT64_MAX_HEX}',
         f'    call bool {BIG}::op_LessThanOrEqual(valuetype {BIG}, int64)',
         '    brfalse.s BIGPATH',
-        '    ldloca.s r', '    ldarg.0',
+        '    ldloca r', '    ldarg.0',
         f'    call int64 {BIG}::op_Explicit(valuetype {BIG})',
         f'    stfld int64 {TKVINT_CLASS}::lo',
-        '    ldloca.s r', '    ldnull', f'    stfld object {TKVINT_CLASS}::big',
-        '    ldloc.s r', '    ret',
+        '    ldloca r', '    ldnull', f'    stfld object {TKVINT_CLASS}::big',
+        '    ldloc r', '    ret',
         '  BIGPATH:',
-        '    ldloca.s r', '    ldc.i8 0', f'    stfld int64 {TKVINT_CLASS}::lo',
-        '    ldloca.s r', '    ldarg.0', f'    box {BIG}',
+        '    ldloca r', '    ldc.i8 0', f'    stfld int64 {TKVINT_CLASS}::lo',
+        '    ldloca r', '    ldarg.0', f'    box {BIG}',
         f'    stfld object {TKVINT_CLASS}::big',
-        '    ldloc.s r', '    ret'])
+        '    ldloc r', '    ret'])
 
     lines += _m(
         f'valuetype {BIG} ToBig({v} a)',
-        ['    ldarga.s a', f'    ldfld object {TKVINT_CLASS}::big',
+        ['    ldarga a', f'    ldfld object {TKVINT_CLASS}::big',
         '    brfalse.s FASTPATH',
-        '    ldarga.s a', f'    ldfld object {TKVINT_CLASS}::big',
+        '    ldarga a', f'    ldfld object {TKVINT_CLASS}::big',
         f'    unbox.any {BIG}', '    ret',
         '  FASTPATH:',
-        '    ldarga.s a', f'    ldfld int64 {TKVINT_CLASS}::lo',
+        '    ldarga a', f'    ldfld int64 {TKVINT_CLASS}::lo',
         f'    call valuetype {BIG} {BIG}::op_Implicit(int64)', '    ret'])
 
     for name, opname in (('AddSlow', 'op_Addition'), ('SubSlow', 'op_Subtraction'),
@@ -426,12 +426,12 @@ def _gen_tkvint_class_il() -> "list[str]":
     lines += _m(
         f'int32 Cmp({v} a, {v} b)',
         ['    .locals init (int64 x)',
-        '    ldarga.s a', f'    ldfld object {TKVINT_CLASS}::big',
+        '    ldarga a', f'    ldfld object {TKVINT_CLASS}::big',
         '    brtrue.s SLOWPATH',
-        '    ldarga.s b', f'    ldfld object {TKVINT_CLASS}::big',
+        '    ldarga b', f'    ldfld object {TKVINT_CLASS}::big',
         '    brtrue.s SLOWPATH',
-        '    ldarga.s a', f'    ldfld int64 {TKVINT_CLASS}::lo', '    stloc.s x',
-        '    ldloca.s x', '    ldarga.s b', f'    ldfld int64 {TKVINT_CLASS}::lo',
+        '    ldarga a', f'    ldfld int64 {TKVINT_CLASS}::lo', '    stloc x',
+        '    ldloca x', '    ldarga b', f'    ldfld int64 {TKVINT_CLASS}::lo',
         '    call instance int32 [mscorlib]System.Int64::CompareTo(int64)', '    ret',
         '  SLOWPATH:',
         '    ldarg.0', f'    call valuetype {BIG} {TKVINT_CLASS}::ToBig({v})',
@@ -441,10 +441,10 @@ def _gen_tkvint_class_il() -> "list[str]":
     lines += _m(
         f'string Str({v} a)',
         [f'    .locals init (int64 x, valuetype {BIG} b)',
-        '    ldarga.s a', f'    ldfld object {TKVINT_CLASS}::big',
+        '    ldarga a', f'    ldfld object {TKVINT_CLASS}::big',
         '    brtrue.s SLOWPATH',
-        '    ldarga.s a', f'    ldfld int64 {TKVINT_CLASS}::lo', '    stloc.s x',
-        '    ldloca.s x',
+        '    ldarga a', f'    ldfld int64 {TKVINT_CLASS}::lo', '    stloc x',
+        '    ldloca x',
         '    call class [mscorlib]System.Globalization.CultureInfo '
         '[mscorlib]System.Globalization.CultureInfo::get_InvariantCulture()',
         '    call instance string [mscorlib]System.Int64::ToString('
@@ -452,7 +452,7 @@ def _gen_tkvint_class_il() -> "list[str]":
         '    ret',
         '  SLOWPATH:',
         '    ldarg.0', f'    call valuetype {BIG} {TKVINT_CLASS}::ToBig({v})',
-        '    stloc.s b', '    ldloca.s b',
+        '    stloc b', '    ldloca b',
         '    call class [mscorlib]System.Globalization.CultureInfo '
         '[mscorlib]System.Globalization.CultureInfo::get_InvariantCulture()',
         f'    call instance string {BIG}::ToString('
@@ -464,9 +464,9 @@ def _gen_tkvint_class_il() -> "list[str]":
     # 'conv.i4': khong vua thi NEM, khong cat.
     lines += _m(
         f'int32 ToI32({v} a)',
-        ['    ldarga.s a', f'    ldfld object {TKVINT_CLASS}::big',
+        ['    ldarga a', f'    ldfld object {TKVINT_CLASS}::big',
         '    brtrue TOI32_BIG',
-        '    ldarga.s a', f'    ldfld int64 {TKVINT_CLASS}::lo',
+        '    ldarga a', f'    ldfld int64 {TKVINT_CLASS}::lo',
         '    conv.ovf.i4', '    ret',
         '  TOI32_BIG:',
         '    ldstr "chi so int qua lon: khong vua int32."',
@@ -479,9 +479,9 @@ def _gen_tkvint_class_il() -> "list[str]":
     # Python nem OverflowError. Ta cung nem, xem than ham.
     lines += _m(
         f'int64 ToI64({v} a)',
-        ['    ldarga.s a', f'    ldfld object {TKVINT_CLASS}::big',
+        ['    ldarga a', f'    ldfld object {TKVINT_CLASS}::big',
         '    brtrue TOI64_BIG',
-        '    ldarga.s a', f'    ldfld int64 {TKVINT_CLASS}::lo', '    ret',
+        '    ldarga a', f'    ldfld int64 {TKVINT_CLASS}::lo', '    ret',
         '  TOI64_BIG:',
         '    ldstr "gia tri int qua lon: khong vua int64."',
         '    newobj instance void [mscorlib]System.OverflowException'
@@ -490,19 +490,19 @@ def _gen_tkvint_class_il() -> "list[str]":
     lines += _m(
         f'float64 ToF64({v} a)',
         [f'    .locals init (valuetype {BIG} b, float64 d)',
-        '    ldarga.s a', f'    ldfld object {TKVINT_CLASS}::big',
+        '    ldarga a', f'    ldfld object {TKVINT_CLASS}::big',
         '    brtrue TOF64_BIG',
-        '    ldarga.s a', f'    ldfld int64 {TKVINT_CLASS}::lo',
+        '    ldarga a', f'    ldfld int64 {TKVINT_CLASS}::lo',
         '    conv.r8', '    ret',
         '  TOF64_BIG:',
         '    ldarg.0', f'    call valuetype {BIG} {TKVINT_CLASS}::ToBig({v})',
-        '    stloc.s b', '    ldloc.s b',
-        f'    call float64 {BIG}::op_Explicit(valuetype {BIG})', '    stloc.s d',
+        '    stloc b', '    ldloc b',
+        f'    call float64 {BIG}::op_Explicit(valuetype {BIG})', '    stloc d',
         # Python nem OverflowError khi int qua lon de thanh float; .NET tra
         # +/-Infinity. Nem, khong tra Inf am tham.
-        '    ldloc.s d', '    call bool [mscorlib]System.Double::IsInfinity(float64)',
+        '    ldloc d', '    call bool [mscorlib]System.Double::IsInfinity(float64)',
         '    brtrue TOF64_OVF',
-        '    ldloc.s d', '    ret',
+        '    ldloc d', '    ret',
         '  TOF64_OVF:',
         '    ldstr "gia tri int qua lon de chuyen thanh float."',
         '    newobj instance void [mscorlib]System.OverflowException'
@@ -539,14 +539,14 @@ def _fast_prologue(slow: "str") -> "list[str]":
     la ca ma 'kiem tra bao thu' phai bat - de lot thi ta doi mot lech am
     tham lay mot cu sap."""
     return [
-        '    ldarga.s a', f'    ldfld object {TKVINT_CLASS}::big',
+        '    ldarga a', f'    ldfld object {TKVINT_CLASS}::big',
         f'    brtrue {slow}',
-        '    ldarga.s b', f'    ldfld object {TKVINT_CLASS}::big',
+        '    ldarga b', f'    ldfld object {TKVINT_CLASS}::big',
         f'    brtrue {slow}',
-        '    ldarga.s a', f'    ldfld int64 {TKVINT_CLASS}::lo', '    stloc.s x',
-        '    ldarga.s b', f'    ldfld int64 {TKVINT_CLASS}::lo', '    stloc.s y',
-        '    ldloc.s y', '    ldc.i8 0', f'    beq {slow}',
-        '    ldloc.s y', '    ldc.i8 -1', f'    beq {slow}',
+        '    ldarga a', f'    ldfld int64 {TKVINT_CLASS}::lo', '    stloc x',
+        '    ldarga b', f'    ldfld int64 {TKVINT_CLASS}::lo', '    stloc y',
+        '    ldloc y', '    ldc.i8 0', f'    beq {slow}',
+        '    ldloc y', '    ldc.i8 -1', f'    beq {slow}',
     ]
 
 
@@ -554,13 +554,13 @@ def _slow_divrem() -> "list[str]":
     """ba/bb -> bq (thuong CAT VE 0) va br (du, dau theo SO BI CHIA)."""
     return [
         '    ldarg.0', f'    call valuetype {BIG} {TKVINT_CLASS}::ToBig'
-                       f'(valuetype {TKVINT_CLASS})', '    stloc.s ba',
+                       f'(valuetype {TKVINT_CLASS})', '    stloc ba',
         '    ldarg.1', f'    call valuetype {BIG} {TKVINT_CLASS}::ToBig'
-                       f'(valuetype {TKVINT_CLASS})', '    stloc.s bb',
-        '    ldloc.s ba', '    ldloc.s bb', '    ldloca.s bdu',
+                       f'(valuetype {TKVINT_CLASS})', '    stloc bb',
+        '    ldloc ba', '    ldloc bb', '    ldloca bdu',
         f'    call valuetype {BIG} {BIG}::DivRem(valuetype {BIG}, '
         f'valuetype {BIG}, valuetype {BIG}&)',
-        '    stloc.s bq',
+        '    stloc bq',
     ]
 
 
@@ -570,10 +570,10 @@ def _slow_needs_fix(done: "str") -> "list[str]":
     khong dung phep XOR bit nhu duong nhanh (BigInteger khong phai so
     may, khong co bit dau de xor)."""
     return [
-        '    ldloca.s bdu', f'    call instance int32 {BIG}::get_Sign()',
+        '    ldloca bdu', f'    call instance int32 {BIG}::get_Sign()',
         '    ldc.i4.0', f'    beq {done}',
-        '    ldloca.s bdu', f'    call instance int32 {BIG}::get_Sign()',
-        '    ldloca.s bb', f'    call instance int32 {BIG}::get_Sign()',
+        '    ldloca bdu', f'    call instance int32 {BIG}::get_Sign()',
+        '    ldloca bb', f'    call instance int32 {BIG}::get_Sign()',
         f'    beq {done}',
     ]
 
@@ -594,11 +594,11 @@ def _gen_floordiv_mod(v: "str") -> "list[str]":
     than_ds_593_2: "list[str]" = []
     than_ds_593_2.extend([f'    {big_locals}'])
     than_ds_593_2.extend(_fast_prologue('FD_SLOW'))
-    than_ds_593_2.extend(['    ldloc.s x', '    ldloc.s y', '    div', '    stloc.s q', '    ldloc.s x', '    ldloc.s y', '    rem', '    stloc.s r', '    ldloc.s r', '    ldc.i8 0', '    beq FD_FAST_DONE', '    ldloc.s x', '    ldloc.s y', '    xor', '    ldc.i8 0', '    bge FD_FAST_DONE', '    ldloc.s q', '    ldc.i8 1', '    sub', '    stloc.s q', '  FD_FAST_DONE:', '    ldloc.s q', f'    call {v} {TKVINT_CLASS}::FromI64(int64)', '    ret', '  FD_SLOW:'])
+    than_ds_593_2.extend(['    ldloc x', '    ldloc y', '    div', '    stloc q', '    ldloc x', '    ldloc y', '    rem', '    stloc r', '    ldloc r', '    ldc.i8 0', '    beq FD_FAST_DONE', '    ldloc x', '    ldloc y', '    xor', '    ldc.i8 0', '    bge FD_FAST_DONE', '    ldloc q', '    ldc.i8 1', '    sub', '    stloc q', '  FD_FAST_DONE:', '    ldloc q', f'    call {v} {TKVINT_CLASS}::FromI64(int64)', '    ret', '  FD_SLOW:'])
     than_ds_593_2.extend(_slow_divrem())
     than_ds_593_2.extend(_slow_needs_fix('FD_SLOW_DONE'))
-    than_ds_593_2.extend(['    ldloc.s bq', f'    call valuetype {BIG} {BIG}::get_One()', f'    call valuetype {BIG} {BIG}::op_Subtraction('
-        f'valuetype {BIG}, valuetype {BIG})', '    stloc.s bq', '  FD_SLOW_DONE:', '    ldloc.s bq', f'    call {v} {TKVINT_CLASS}::FromBig(valuetype {BIG})', '    ret'])
+    than_ds_593_2.extend(['    ldloc bq', f'    call valuetype {BIG} {BIG}::get_One()', f'    call valuetype {BIG} {BIG}::op_Subtraction('
+        f'valuetype {BIG}, valuetype {BIG})', '    stloc bq', '  FD_SLOW_DONE:', '    ldloc bq', f'    call {v} {TKVINT_CLASS}::FromBig(valuetype {BIG})', '    ret'])
     lines = _m(
         f'{v} FloorDiv({v} a, {v} b)',
         than_ds_593_2)
@@ -606,11 +606,11 @@ def _gen_floordiv_mod(v: "str") -> "list[str]":
     than_ds_617_1: "list[str]" = []
     than_ds_617_1.extend([f'    {big_locals}'])
     than_ds_617_1.extend(_fast_prologue('MD_SLOW'))
-    than_ds_617_1.extend(['    ldloc.s x', '    ldloc.s y', '    rem', '    stloc.s r', '    ldloc.s r', '    ldc.i8 0', '    beq MD_FAST_DONE', '    ldloc.s r', '    ldloc.s y', '    xor', '    ldc.i8 0', '    bge MD_FAST_DONE', '    ldloc.s r', '    ldloc.s y', '    add', '    stloc.s r', '  MD_FAST_DONE:', '    ldloc.s r', f'    call {v} {TKVINT_CLASS}::FromI64(int64)', '    ret', '  MD_SLOW:'])
+    than_ds_617_1.extend(['    ldloc x', '    ldloc y', '    rem', '    stloc r', '    ldloc r', '    ldc.i8 0', '    beq MD_FAST_DONE', '    ldloc r', '    ldloc y', '    xor', '    ldc.i8 0', '    bge MD_FAST_DONE', '    ldloc r', '    ldloc y', '    add', '    stloc r', '  MD_FAST_DONE:', '    ldloc r', f'    call {v} {TKVINT_CLASS}::FromI64(int64)', '    ret', '  MD_SLOW:'])
     than_ds_617_1.extend(_slow_divrem())
     than_ds_617_1.extend(_slow_needs_fix('MD_SLOW_DONE'))
-    than_ds_617_1.extend(['    ldloc.s bdu', '    ldloc.s bb', f'    call valuetype {BIG} {BIG}::op_Addition('
-        f'valuetype {BIG}, valuetype {BIG})', '    stloc.s bdu', '  MD_SLOW_DONE:', '    ldloc.s bdu', f'    call {v} {TKVINT_CLASS}::FromBig(valuetype {BIG})', '    ret'])
+    than_ds_617_1.extend(['    ldloc bdu', '    ldloc bb', f'    call valuetype {BIG} {BIG}::op_Addition('
+        f'valuetype {BIG}, valuetype {BIG})', '    stloc bdu', '  MD_SLOW_DONE:', '    ldloc bdu', f'    call {v} {TKVINT_CLASS}::FromBig(valuetype {BIG})', '    ret'])
     lines += _m(
         f'{v} Mod({v} a, {v} b)',
         than_ds_617_1)
@@ -632,13 +632,13 @@ def _gen_pow_neg(v: "str") -> "list[str]":
     lines = _m(
         f'{v} Pow({v} a, {v} b)',
         ['    .locals init (int64 e)',
-        '    ldarga.s b', f'    ldfld object {TKVINT_CLASS}::big',
+        '    ldarga b', f'    ldfld object {TKVINT_CLASS}::big',
         '    brtrue PW_HUGE',
-        '    ldarga.s b', f'    ldfld int64 {TKVINT_CLASS}::lo', '    stloc.s e',
-        '    ldloc.s e', '    ldc.i8 0', '    blt PW_NEG',
-        '    ldloc.s e', '    ldc.i8 2147483647', '    bgt PW_HUGE',
+        '    ldarga b', f'    ldfld int64 {TKVINT_CLASS}::lo', '    stloc e',
+        '    ldloc e', '    ldc.i8 0', '    blt PW_NEG',
+        '    ldloc e', '    ldc.i8 2147483647', '    bgt PW_HUGE',
         '    ldarg.0', f'    call valuetype {BIG} {TKVINT_CLASS}::ToBig({v})',
-        '    ldloc.s e', '    conv.i4',
+        '    ldloc e', '    conv.i4',
         f'    call valuetype {BIG} {BIG}::Pow(valuetype {BIG}, int32)',
         f'    call {v} {TKVINT_CLASS}::FromBig(valuetype {BIG})', '    ret',
         '  PW_NEG:',
@@ -655,12 +655,12 @@ def _gen_pow_neg(v: "str") -> "list[str]":
     lines += _m(
         f'{v} Neg({v} a)',
         ['    .locals init (int64 x)',
-        '    ldarga.s a', f'    ldfld object {TKVINT_CLASS}::big',
+        '    ldarga a', f'    ldfld object {TKVINT_CLASS}::big',
         '    brtrue NG_SLOW',
-        '    ldarga.s a', f'    ldfld int64 {TKVINT_CLASS}::lo', '    stloc.s x',
+        '    ldarga a', f'    ldfld int64 {TKVINT_CLASS}::lo', '    stloc x',
         # -MIN_VALUE khong vua int64 - ca duy nhat phai xuong duong cham.
-        '    ldloc.s x', f'    ldc.i8 {INT64_MIN_HEX}', '    beq NG_SLOW',
-        '    ldc.i8 0', '    ldloc.s x', '    sub',
+        '    ldloc x', f'    ldc.i8 {INT64_MIN_HEX}', '    beq NG_SLOW',
+        '    ldc.i8 0', '    ldloc x', '    sub',
         f'    call {v} {TKVINT_CLASS}::FromI64(int64)', '    ret',
         '  NG_SLOW:',
         '    ldarg.0', f'    call valuetype {BIG} {TKVINT_CLASS}::ToBig({v})',
@@ -708,18 +708,18 @@ def _gen_builtins(v: "str") -> "list[str]":
     lines = _m(
         f'{v} Add({v} a, {v} b)',
         ['    .locals init (int64 x, int64 y, int64 r)',
-        '    ldarga.s a', f'    ldfld object {TKVINT_CLASS}::big',
+        '    ldarga a', f'    ldfld object {TKVINT_CLASS}::big',
         '    brtrue AD_SLOW',
-        '    ldarga.s b', f'    ldfld object {TKVINT_CLASS}::big',
+        '    ldarga b', f'    ldfld object {TKVINT_CLASS}::big',
         '    brtrue AD_SLOW',
-        '    ldarga.s a', f'    ldfld int64 {TKVINT_CLASS}::lo', '    stloc.s x',
-        '    ldarga.s b', f'    ldfld int64 {TKVINT_CLASS}::lo', '    stloc.s y',
-        '    ldloc.s x', '    ldloc.s y', '    add', '    stloc.s r',
+        '    ldarga a', f'    ldfld int64 {TKVINT_CLASS}::lo', '    stloc x',
+        '    ldarga b', f'    ldfld int64 {TKVINT_CLASS}::lo', '    stloc y',
+        '    ldloc x', '    ldloc y', '    add', '    stloc r',
         # tran <=> ((x^r) & (y^r)) < 0 - cung phep bit voi duong noi tuyen
-        '    ldloc.s x', '    ldloc.s r', '    xor',
-        '    ldloc.s y', '    ldloc.s r', '    xor',
+        '    ldloc x', '    ldloc r', '    xor',
+        '    ldloc y', '    ldloc r', '    xor',
         '    and', '    ldc.i8 0', '    blt AD_SLOW',
-        '    ldloc.s r', f'    call {v} {TKVINT_CLASS}::FromI64(int64)', '    ret',
+        '    ldloc r', f'    call {v} {TKVINT_CLASS}::FromI64(int64)', '    ret',
         '  AD_SLOW:',
         '    ldarg.0', f'    call valuetype {BIG} {TKVINT_CLASS}::ToBig({v})',
         '    ldarg.1', f'    call valuetype {BIG} {TKVINT_CLASS}::ToBig({v})',
@@ -729,13 +729,13 @@ def _gen_builtins(v: "str") -> "list[str]":
     lines += _m(
         f'{v} Abs({v} a)',
         ['    .locals init (int64 x)',
-        '    ldarga.s a', f'    ldfld object {TKVINT_CLASS}::big',
+        '    ldarga a', f'    ldfld object {TKVINT_CLASS}::big',
         '    brtrue AB_SLOW',
-        '    ldarga.s a', f'    ldfld int64 {TKVINT_CLASS}::lo', '    stloc.s x',
-        '    ldloc.s x', '    ldc.i8 0', '    bge AB_POS',
+        '    ldarga a', f'    ldfld int64 {TKVINT_CLASS}::lo', '    stloc x',
+        '    ldloc x', '    ldc.i8 0', '    bge AB_POS',
         # abs(MIN_VALUE) KHONG vua int64 - ca duy nhat phai xuong duong cham.
-        '    ldloc.s x', f'    ldc.i8 {INT64_MIN_HEX}', '    beq AB_SLOW',
-        '    ldc.i8 0', '    ldloc.s x', '    sub',
+        '    ldloc x', f'    ldc.i8 {INT64_MIN_HEX}', '    beq AB_SLOW',
+        '    ldc.i8 0', '    ldloc x', '    sub',
         f'    call {v} {TKVINT_CLASS}::FromI64(int64)', '    ret',
         '  AB_POS:',
         '    ldarg.0', '    ret',
@@ -754,9 +754,9 @@ def _gen_builtins(v: "str") -> "list[str]":
     # chan khac 0 - khong can hoi BigInteger.
     lines += _m(
         f'int32 IsZero({v} a)',
-        ['    ldarga.s a', f'    ldfld object {TKVINT_CLASS}::big',
+        ['    ldarga a', f'    ldfld object {TKVINT_CLASS}::big',
         '    brtrue IZ_BIG',
-        '    ldarga.s a', f'    ldfld int64 {TKVINT_CLASS}::lo',
+        '    ldarga a', f'    ldfld int64 {TKVINT_CLASS}::lo',
         '    ldc.i8 0', '    ceq', '    ret',
         '  IZ_BIG:',
         '    ldc.i4.0', '    ret'])

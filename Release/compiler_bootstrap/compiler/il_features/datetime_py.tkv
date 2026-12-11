@@ -30,7 +30,7 @@ def _getter(ten: "str", prop: "str") -> "list[str]":
         '    ldarg.0',
         '    newobj instance void [mscorlib]System.DateTime::.ctor(int64)',
         '    stloc.0',
-        '    ldloca.s 0',
+        '    ldloca 0',
         f'    call instance int32 [mscorlib]System.DateTime::get_{prop}()',
         '    ret',
         '  }',
@@ -47,7 +47,7 @@ def _fmt_method(ten: "str", fmt: "str") -> "list[str]":
         '    ldarg.0',
         '    newobj instance void [mscorlib]System.DateTime::.ctor(int64)',
         '    stloc.0',
-        '    ldloca.s 0',
+        '    ldloca 0',
         f'    ldstr "{fmt}"',
         '    ' + _INV_DT,
         '    call instance string [mscorlib]System.DateTime::ToString(string, class [mscorlib]System.IFormatProvider)',
@@ -89,7 +89,7 @@ def _gen_class() -> "list[str]":
         c.extend([
             f'  .method public static int32 {ten}(int64 t) cil managed', '  {', '    .maxstack 8',
             f'    .locals init ({_DT} d)',
-            '    ldarg.0', '    newobj instance void [mscorlib]System.DateTime::.ctor(int64)', '    stloc.0', '    ldloca.s 0',
+            '    ldarg.0', '    newobj instance void [mscorlib]System.DateTime::.ctor(int64)', '    stloc.0', '    ldloca 0',
             '    call instance valuetype [mscorlib]System.DayOfWeek [mscorlib]System.DateTime::get_DayOfWeek()',
             '    ldc.i4.6', '    add', '    ldc.i4.7', '    rem',
         ] + extra + ['    ret', '  }'])
@@ -102,27 +102,27 @@ def _gen_class() -> "list[str]":
     c.extend([
         '  .method public static int64 Make(int32 y, int32 m, int32 d, int32 h, int32 mi, int32 s, int32 us) cil managed',
         '  {', '    .maxstack 8', f'    .locals init ({_DT} v)',
-        '    ldarg.0', '    ldarg.1', '    ldarg.2', '    ldarg.3', '    ldarg.s 4', '    ldarg.s 5',
+        '    ldarg.0', '    ldarg.1', '    ldarg.2', '    ldarg.3', '    ldarg 4', '    ldarg 5',
         '    newobj instance void [mscorlib]System.DateTime::.ctor(int32, int32, int32, int32, int32, int32)',
-        '    stloc.0', '    ldloca.s 0', '    call instance int64 [mscorlib]System.DateTime::get_Ticks()',
-        '    ldarg.s 6', '    conv.i8', '    ldc.i8 10', '    mul', '    add', '    ret', '  }',
+        '    stloc.0', '    ldloca 0', '    call instance int64 [mscorlib]System.DateTime::get_Ticks()',
+        '    ldarg 6', '    conv.i8', '    ldc.i8 10', '    mul', '    add', '    ret', '  }',
     ])
     c.extend([
         '  .method public static int64 Parse(string s) cil managed', '  {', '    .maxstack 8', f'    .locals init ({_DT} v)',
         '    ldarg.0', '    ' + _INV_DT,
         '    call valuetype [mscorlib]System.DateTime [mscorlib]System.DateTime::Parse(string, class [mscorlib]System.IFormatProvider)',
-        '    stloc.0', '    ldloca.s 0', '    call instance int64 [mscorlib]System.DateTime::get_Ticks()', '    ret', '  }',
+        '    stloc.0', '    ldloca 0', '    call instance int64 [mscorlib]System.DateTime::get_Ticks()', '    ret', '  }',
     ])
     c.extend([
         '  .method public static int64 Today() cil managed', '  {', '    .maxstack 8', f'    .locals init ({_DT} v)',
         '    call valuetype [mscorlib]System.DateTime [mscorlib]System.DateTime::get_Today()',
-        '    stloc.0', '    ldloca.s 0', '    call instance int64 [mscorlib]System.DateTime::get_Ticks()', '    ret', '  }',
+        '    stloc.0', '    ldloca 0', '    call instance int64 [mscorlib]System.DateTime::get_Ticks()', '    ret', '  }',
     ])
     c.extend(_fmt_method('Str', 'yyyy-MM-dd HH:mm:ss'))
     c.extend(_fmt_method('Iso', "yyyy-MM-dd'T'HH:mm:ss"))
     c.extend([
         '  .method public static string DStr(int64 t) cil managed', '  {', '    .maxstack 8', f'    .locals init ({_DT} d)',
-        '    ldarg.0', '    newobj instance void [mscorlib]System.DateTime::.ctor(int64)', '    stloc.0', '    ldloca.s 0',
+        '    ldarg.0', '    newobj instance void [mscorlib]System.DateTime::.ctor(int64)', '    stloc.0', '    ldloca 0',
         '    ldstr "yyyy-MM-dd"', '    ' + _INV_DT,
         '    call instance string [mscorlib]System.DateTime::ToString(string, class [mscorlib]System.IFormatProvider)', '    ret', '  }',
     ])

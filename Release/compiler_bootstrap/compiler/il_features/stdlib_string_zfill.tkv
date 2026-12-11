@@ -57,17 +57,17 @@ def compile_string_zfill(node: "TkvNode", scope: "Scope", out: "list[str]", dtyp
     load_var_ref(obj_name, scope, body)
     body.append('    callvirt instance int32 [mscorlib]System.String::get_Length()')
     body.append('    sub')
-    body.append(f'    stloc.s {padlen_idx}')
+    body.append(f'    stloc {padlen_idx}')
 
-    body.append(f'    ldloc.s {padlen_idx}')
+    body.append(f'    ldloc {padlen_idx}')
     body.append('    ldc.i4.0')
     body.append(f'    ble {no_pad_lbl}')
 
     # zeros = new string('0', pad_len)
     body.append('    ldc.i4.s 48')
-    body.append(f'    ldloc.s {padlen_idx}')
+    body.append(f'    ldloc {padlen_idx}')
     body.append('    newobj instance void [mscorlib]System.String::.ctor(char, int32)')
-    body.append(f'    stloc.s {zeros_idx}')
+    body.append(f'    stloc {zeros_idx}')
 
     # if len(s) > 0 and (s[0]=='+' or s[0]=='-'): goto has_sign
     load_var_ref(obj_name, scope, body)
@@ -90,30 +90,30 @@ def compile_string_zfill(node: "TkvNode", scope: "Scope", out: "list[str]", dtyp
     body.append('    ldc.i4.0')
     body.append('    ldc.i4.1')
     body.append('    callvirt instance string [mscorlib]System.String::Substring(int32, int32)')
-    body.append(f'    ldloc.s {zeros_idx}')
+    body.append(f'    ldloc {zeros_idx}')
     body.append('    call string [mscorlib]System.String::Concat(string, string)')
     load_var_ref(obj_name, scope, body)
     body.append('    ldc.i4.1')
     body.append('    callvirt instance string [mscorlib]System.String::Substring(int32)')
     body.append('    call string [mscorlib]System.String::Concat(string, string)')
-    body.append(f'    stloc.s {res_idx}')
+    body.append(f'    stloc {res_idx}')
     body.append(f'    br {end_lbl}')
 
     body.append(f'  {no_sign_lbl}:')
     # res = zeros + s
-    body.append(f'    ldloc.s {zeros_idx}')
+    body.append(f'    ldloc {zeros_idx}')
     load_var_ref(obj_name, scope, body)
     body.append('    call string [mscorlib]System.String::Concat(string, string)')
-    body.append(f'    stloc.s {res_idx}')
+    body.append(f'    stloc {res_idx}')
     body.append(f'    br {end_lbl}')
 
     body.append(f'  {no_pad_lbl}:')
     # res = s (khong doi)
     load_var_ref(obj_name, scope, body)
-    body.append(f'    stloc.s {res_idx}')
+    body.append(f'    stloc {res_idx}')
 
     body.append(f'  {end_lbl}:')
-    body.append(f'    ldloc.s {res_idx}')
+    body.append(f'    ldloc {res_idx}')
 
 
 def bootstrap_stdlib_string_zfill(reg: "Registry"):
