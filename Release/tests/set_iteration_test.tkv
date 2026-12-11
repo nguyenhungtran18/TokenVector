@@ -49,7 +49,7 @@ def iterate_set() -> "i32":
     tested += 1
     b = {"x", "y"}
     p = 0
-    for v in b:
+    for v2 in b:
         p = p + 1
     total += check("string set iteration count", str(p), "2")
     tested += 1

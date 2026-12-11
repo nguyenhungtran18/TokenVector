@@ -6398,7 +6398,45 @@ def _kiem_tai_dung_ten(wc: "WalkCtx", reg: "Registry", name: "str", rhs_node: "T
         # (vd `for v in {1,2,3}` roi `for v in {"x","y"}` trong cung ham -
         # Python dung 1 local, test chi dem so luong khong doc gia tri).
         # Can fix dung: cap local RIENG cho moi loop (phuc tap, de sau).
-        pass
+        # --- 2026-12-11: BO TAM TAT, bao loi ro rang (xem ben duoi). Loop-var
+        # dung lai ten khac kieu phai doi ten bien; loi THAT dang che truoc
+        # day: slot i32 nhan float -> 'ldc.i4 0.0' ilasm hong, slot chuoi
+        # nhan so -> doc rac am tham. Chieu widen an toan (BUG-3) van duoc.
+        cu_dt = cu.dtype
+        if cu_dt != moi:
+            _hop_le = False
+            _so_nguyen = {'i8', 'u8', 'i16', 'u16', 'i32', 'u32', 'i64', 'u64'}
+            _thuc = ('f32', 'f64')
+            # Cac chieu hop le (pass 2 compile ve phai theo kieu slot nen
+            # IL dung): so nguyen <-> so nguyen bat ky do rong (ke ca
+            # 'int' TkvInt 2 chieu), thuc <-> bat ky so, bool <-> i32/int.
+            # Chi con 2 lop nguy hiem phai bao loi: chuoi <-> khac chuoi,
+            # va float vao slot nguyen/'int' (BUG-3: 'ldc.i4 2.0' hong
+            # ilasm / cat mat phan thap am tham).
+            if cu_dt in _so_nguyen and (moi in _so_nguyen or moi == 'int' or moi == 'bool'):
+                _hop_le = True
+            if cu_dt in _thuc and (moi in _so_nguyen or moi in _thuc or moi == 'int' or moi == 'bool'):
+                _hop_le = True
+            if cu_dt == 'int' and (moi in _so_nguyen or moi == 'bool'):
+                _hop_le = True
+            if cu_dt == 'bool' and moi in _so_nguyen:
+                _hop_le = True
+            if moi == 'bool' and cu_dt in ('i32', 'int'):
+                _hop_le = True
+            if not _hop_le:
+                ham9 = '?'
+                try:
+                    if wc.sig is not None:
+                        ham9 = wc.sig.name
+                except Exception:
+                    ham9 = '?'
+                msg9 = (
+                    f"il_codegen: ham '{ham9}' ({wc.source_path}): bien '{name}' da khai bao kieu '{cu_dt}' ma gan lai gia tri kieu '{moi}' - "
+                    "moi ten chi co 1 local (kieu dau thang); gan kieu khac khong tuong thich se sinh IL sai. "
+                    "Doi ten bien (them hau to theo kieu) thay vi dung lai ten.")
+                if moi == 'str':
+                    msg9 = msg9 + " (gan bang bieu thuc chuoi vao bien khac kieu chuoi)"
+                raise SyntaxError(msg9)
 
 
 def _fp_declare_scalar(wc: "WalkCtx", reg: "Registry", name: "str", rhs_node: "TkvNode"):
