@@ -2,7 +2,7 @@
 """Chan ly Python cho toan hang logic (2026-09-26) - module LA (chi import
 expr_row) de ca operators.py va control_flow.py dung chung ma khong vong import."""
 
-from expr_row import ea_ds, ea_str, eb_nut, eb_str, ec_nut, ekind
+from expr_row import ea_ds, ea_nut, ea_str, eb_nut, eb_str, ec_nut, ekind
 
 __tkv_import__ = "expr_row"
 
@@ -21,6 +21,28 @@ def la_chuoi_vo_huong(node: "TkvNode", scope: "Scope") -> "i32":
         return ta is not None and ta.la_vo_huong() and ta.dtype == 'str'
     if k == 'boolop':
         return la_chuoi_vo_huong(eb_nut(node), scope) and la_chuoi_vo_huong(ec_nut(node), scope)
+    if k == 'slice':
+        try:
+            ta_s = scope.tra(ea_str(node)).ta
+        except (KeyError, SyntaxError):
+            return False
+        return ta_s is not None and ta_s.la_vo_huong() and ta_s.dtype == 'str'
+    if k == 'slice_expr':
+        b_s = ea_nut(node)
+        if not la_node(b_s):
+            return False
+        bk_s = ekind(b_s)
+        if bk_s == 'str_lit':
+            return True
+        if bk_s == 'var':
+            try:
+                ta_s2 = scope.tra(ea_str(b_s)).ta
+            except (KeyError, SyntaxError):
+                return False
+            return ta_s2 is not None and ta_s2.la_vo_huong() and ta_s2.dtype == 'str'
+        if bk_s == 'slice':
+            return la_chuoi_vo_huong(b_s, scope)
+        return False
     return k in ('str_lit', 'call', 'method_call', 'method_call_expr', 'attr', 'attr_expr', 'index', 'index_expr', 'ternary')
 
 

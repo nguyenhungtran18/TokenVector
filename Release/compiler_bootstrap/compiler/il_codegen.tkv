@@ -583,6 +583,18 @@ def _walk_walrus_preorder(node: "TkvNode") -> "list[TkvNode]":
             yield _yv
         for _yv in _walk_walrus_preorder(eb_nut(node)):
             yield _yv
+    elif tag == 'slice':
+        for _yv in _walk_walrus_preorder(eb_nut(node)):
+            yield _yv
+        for _yv in _walk_walrus_preorder(ec_nut(node)):
+            yield _yv
+    elif tag == 'slice_expr':
+        for _yv in _walk_walrus_preorder(ea_nut(node)):
+            yield _yv
+        for _yv in _walk_walrus_preorder(eb_nut(node)):
+            yield _yv
+        for _yv in _walk_walrus_preorder(ec_nut(node)):
+            yield _yv
     elif tag in ('neg', 'not'):
         for _yv in _walk_walrus_preorder(ea_nut(node)):
             yield _yv
@@ -655,6 +667,18 @@ def _walk_call_nodes(node: "TkvNode") -> "list[TkvNode]":
         for _yv in _walk_call_nodes(ea_nut(node)):
             yield _yv
         for _yv in _walk_call_nodes(eb_nut(node)):
+            yield _yv
+    elif tag == 'slice':
+        for _yv in _walk_call_nodes(eb_nut(node)):
+            yield _yv
+        for _yv in _walk_call_nodes(ec_nut(node)):
+            yield _yv
+    elif tag == 'slice_expr':
+        for _yv in _walk_call_nodes(ea_nut(node)):
+            yield _yv
+        for _yv in _walk_call_nodes(eb_nut(node)):
+            yield _yv
+        for _yv in _walk_call_nodes(ec_nut(node)):
             yield _yv
     elif tag in ('neg', 'not'):
         for _yv in _walk_call_nodes(ea_nut(node)):
@@ -764,6 +788,8 @@ def _method_call_expr_receiver_ta(reg: "Registry", base_node: "TkvNode", scope: 
         return TypeAnn(container_ta.dtype, None)
     if tag0 == 'index_expr':
         return _index_expr_result_ta(reg, base_node, scope, func_table, records)
+    if tag0 in ('slice', 'slice_expr'):
+        return _slice_base_ta_of(reg, base_node, scope, func_table, records, record_methods)
     # Boc try/except (dong bo voi _index_expr_result_ta dong ~1862 va
     # _compile_len_of_expr dong ~1887 - cung 1 loi goi _infer_dtype de quy
     # tren mot base_node BAT KY): receiver phuc tap (vd ket qua 1 method
@@ -902,6 +928,49 @@ def _hop_kieu_so(l: "str", r: "str") -> "str":
     if l == 'f32' and r == 'f64':
         return 'f64'
     return l or r
+
+
+def _slice_expr_base_ta(reg: "Registry", node: "TkvNode", scope: "Scope", func_table: "dict[str,TkvSig]"=None, records: "dict[str,list[(str,TkvTypeAnn)]]"=None, record_methods: "dict[str,dict[str,Signature]]"=None) -> "TypeAnn":
+    """TypeAnn DAY DU cua co so 1 node 'slice_expr' (slice tren bieu thuc,
+    vd 'lol[0][1:]'/'f()[1:]'/'xs[1:4][0:]') - dung boi _infer_dtype (nhanh
+    'slice_expr'), nhanh shaped-return cua RHS, va compile_slice_expr
+    (slicing.tkv). Ket qua cua 1 slice cung hinh dang voi co so cua no."""
+    return _slice_base_ta_of(reg, ea_nut(node), scope, func_table, records, record_methods)
+
+
+def _slice_base_ta_of(reg: "Registry", base_node: "TkvNode", scope: "Scope", func_table: "dict[str,TkvSig]"=None, records: "dict[str,list[(str,TkvTypeAnn)]]"=None, record_methods: "dict[str,dict[str,Signature]]"=None) -> "TypeAnn":
+    """TypeAnn cua CO SO bat ky cua 1 slice (dung boi _slice_expr_base_ta
+    va compile_slice_step khi co so khong phai 1 bien don)."""
+    if scope is None:
+        return None
+    if not la_node(base_node):
+        return None
+    bk = ekind(base_node)
+    if bk == 'slice_expr':
+        return _slice_base_ta_of(reg, ea_nut(base_node), scope, func_table, records, record_methods)
+    if bk == 'slice':
+        return _ta_cua_bien(scope, ea_str(base_node))
+    if bk == 'index_expr':
+        try:
+            return _index_expr_result_ta(reg, base_node, scope, func_table, records)
+        except Exception:
+            return None
+    if bk == 'index':
+        cta = _ta_cua_bien(scope, ea_str(base_node))
+        if cta is None:
+            return None
+        if cta.elem_ta is not None:
+            return cta.elem_ta
+        if cta.shape_ten in ('list', 'dict', 'set', 'frozenset'):
+            return TypeAnn(cta.dtype, None)
+        return cta
+    if bk == 'var':
+        return _ta_cua_bien(scope, ea_str(base_node))
+    if bk == 'str_lit':
+        return TypeAnn('str', None)
+    if bk == 'call':
+        return _shaped_return_ta_of_call(reg, base_node, func_table, scope, records, record_methods)
+    return None
 
 
 def _infer_dtype(reg: "Registry", node: "TkvNode", scope: "Scope", func_table: "dict[str,TkvSig]"=None, records: "dict[str,list[(str,TkvTypeAnn)]]"=None, record_methods: "dict[str,dict[str,Signature]]"=None, nested_closures: "dict[str,NestedClosure]"=None) -> "str":
@@ -1475,6 +1544,13 @@ def _infer_dtype(reg: "Registry", node: "TkvNode", scope: "Scope", func_table: "
         if src_ta.la_vo_huong() and src_ta.dtype == 'str':
             return 'str'
         return None
+    if tag == 'slice_expr':
+        # Slice tren bieu thuc: chi suy 'str' khi co so la chuoi (scalar);
+        # list thi tra None de nhanh shaped-return xu ly nhu 'slice' tren.
+        bta9 = _slice_expr_base_ta(reg, node, scope, func_table, records, record_methods)
+        if bta9 is not None and bta9.la_vo_huong() and bta9.dtype == 'str':
+            return 'str'
+        return None
     return None  # 'num'/'shape'/'compare'/'boolop': dtype co dinh (numeric/i32), khong can suy
 
 
@@ -1573,7 +1649,7 @@ def _shaped_return_ta_of_call(reg: "Registry", rhs_node: "TkvNode", func_table: 
     # 'a + b' voi hai list (2026-09-29): kieu ket qua = kieu cua mot ben la list
     # (bien / loi goi ham / '+' long nhau). Literal '[..]' khong co kieu rieng.
     if ekind(rhs_node) == 'binop' and ea_str(rhs_node) == '+' and infer_scope is not None:
-        ta_cong = _ta_list_cong(rhs_node, func_table, infer_scope)
+        ta_cong = _ta_list_cong(rhs_node, func_table, infer_scope, reg, records, record_methods)
         if ta_cong is not None:
             return ta_cong
     if ekind(rhs_node) == 'binop' and ea_str(rhs_node) in ('|', '&', '-', '^') and infer_scope is not None:
@@ -1581,7 +1657,7 @@ def _shaped_return_ta_of_call(reg: "Registry", rhs_node: "TkvNode", func_table: 
         if ta_tap is not None:
             return ta_tap
     if ekind(rhs_node) == 'binop' and ea_str(rhs_node) == '*' and infer_scope is not None:
-        ta_lap = _ta_list_lap(rhs_node, func_table, infer_scope)
+        ta_lap = _ta_list_lap(rhs_node, func_table, infer_scope, reg, records, record_methods)
         if ta_lap is not None:
             return ta_lap
     if func_table and ekind(rhs_node) == 'call' and ea_str(rhs_node) in func_table:
@@ -1673,6 +1749,10 @@ def _shaped_return_ta_of_call(reg: "Registry", rhs_node: "TkvNode", func_table: 
         _sl_ta = _ta_cua_bien(infer_scope, ea_str(rhs_node))
         if _sl_ta is not None and _sl_ta.shape_ten == 'list':
             return _sl_ta
+    if ekind(rhs_node) == 'slice_expr' and infer_scope is not None:
+        _se_ta = _slice_expr_base_ta(reg, rhs_node, infer_scope, func_table, records, record_methods)
+        if _se_ta is not None and _se_ta.shape_ten == 'list':
+            return _se_ta
     # 'd[k]' / 'g[i]' voi phan tu la container (dict[K,list[T]], list[list[T]]): TypeAnn cua phan tu
     if ekind(rhs_node) == 'index' and infer_scope is not None and len(eb_ds(rhs_node)) == 1:
         _ix_ta = _ta_cua_bien(infer_scope, ea_str(rhs_node))
@@ -1682,8 +1762,8 @@ def _shaped_return_ta_of_call(reg: "Registry", rhs_node: "TkvNode", func_table: 
     # 'x = ds[a:b:c]' (slice co buoc -> call slice_step(ds, ...)): list nguon cho list
     if ekind(rhs_node) == 'call' and ea_str(rhs_node) == 'slice_step' and infer_scope is not None:
         _ss_args = eb_ds(rhs_node)
-        if len(_ss_args) == 5 and ekind(_ss_args[0]) == 'var':
-            _ss_ta = _ta_cua_bien(infer_scope, ea_str(_ss_args[0]))
+        if len(_ss_args) == 5:
+            _ss_ta = _slice_base_ta_of(reg, _ss_args[0], infer_scope, func_table, records, record_methods)
             if _ss_ta is not None and _ss_ta.shape_ten == 'list':
                 return _ss_ta
     # 'x = obj.method(...)' voi obj la record va method tra container
@@ -1901,7 +1981,7 @@ def _infer_literal_dtype(node: "TkvNode") -> "str":
     CHINH cu phap hang so (co dau '.' hay khong) truoc khi roi vao
     body_dtype - CHI ap dung cho node 'num' (khong doi ngu nghia cac tag
     khac cua _infer_dtype)."""
-    if la_node(node) and ekind(node) == 'slice':
+    if la_node(node) and ekind(node) in ('slice', 'slice_expr'):
         # BUG THAT (2026-08-05, P094): 'lst2[-1:5]' - quet-ca-cay o duoi
         # tung LEN DUOC vao chi so bat dau/ket thuc cua slice ('-1', '5')
         # va nham coi hang so DO la dtype cua CA bieu thuc slice, trong
@@ -2181,7 +2261,7 @@ def _store_var(name: "str", scope: "Scope", out: "list[str]"):
     kind = _rb.kind
     idx = _rb.idx
     if kind == 'const':
-        # BUG C1/C2 (2026-10-26, COMPILER_TEAM_REQUEST3 §4) - LAT PHONG CUOI.
+        # BUG C1/C2 (2026-10-26, COMPILER_TEAM_REQUEST3 Â§4) - LAT PHONG CUOI.
         # Day la hang so cap module (khong co o nho, idx = -1): truoc day van
         # rot xuong dong `stloc {idx}` cuoi cung -> IL assemble duoc ma CLR
         # nem System.InvalidProgramException khi JIT, compile KHONG bao loi
@@ -4575,12 +4655,12 @@ def _expr_call(node: "TkvNode", scope: "Scope", out: "list[str]", dtype: "str", 
         elif p.type_ann.shape_ten == 'list' and _ten_lop_gen_ctx(arg_node, scope, ctx) is not None:
             _emit_gen_as_container(arg_node, _ten_lop_gen_ctx(arg_node, scope, ctx),
                                    p.type_ann, scope, out, ctx)
-        elif p.type_ann.shape_ten == 'list' and _coerce_can(arg_node, p.type_ann, scope) == 1:
+        elif p.type_ann.shape_ten == 'list' and _coerce_can(arg_node, p.type_ann, scope, reg, func_table, records, (ctx.record_methods if ctx is not None else None)) == 1:
             # 'list[int]' truyen vao tham so 'list[i32]' va nguoc lai: ep bang
             # vong lap (container generic cua .NET khong co covariance).
             # `_coerce_can` boc tuple `_list_coerce_pair` ra - KHONG index
             # truc tiep tuple: ValueTuple khong co indexer (REFERENCE.md muc 7).
-            _at, _need = _list_coerce_pair(arg_node, p.type_ann, scope)
+            _at, _need = _list_coerce_pair(arg_node, p.type_ann, scope, reg, func_table, records, (ctx.record_methods if ctx is not None else None))
             _emit_container_coerce(arg_node, _at, p.type_ann, scope, out, ctx)
         else:
             _compile_expr(arg_node, scope, out,
@@ -4668,7 +4748,8 @@ def _expr_ternary(node: "TkvNode", scope: "Scope", out: "list[str]", dtype: "str
             _nat0 = _infer_literal_dtype(node)
         if not _nat0:
             _nat0 = dtype
-        tmp_idx = len(ctx.locals_decl)
+        _ld9t: "list[(str,TypeAnn)]" = ctx.locals_decl
+        tmp_idx = len(_ld9t)
         ctx.tern_temp_of_id[_nid_tern] = tmp_idx
         ctx.locals_decl.append((f'__tern{tmp_idx}', TypeAnn(_nat0, None)))
     # QUAN TRONG: 'dtype' o day la dtype cua CAC TOAN HANG duoc so
@@ -4753,8 +4834,8 @@ def _compile_index_store(name: "str", indices: "list[TkvNode]", value_node: "Tkv
             _nested = (_elem_ta is not None and
                        _elem_ta.shape_ten in ('list', 'dict', 'set', 'frozenset'))
             if (_nested and _elem_ta.shape_ten == 'list' and
-                    _coerce_can(value_node, _elem_ta, scope) == 1):
-                _vta, _need = _list_coerce_pair(value_node, _elem_ta, scope)
+                    _coerce_can(value_node, _elem_ta, scope, (ctx.reg if ctx is not None else None), (ctx.func_table if ctx is not None else None), (ctx.records if ctx is not None else None), (ctx.record_methods if ctx is not None else None)) == 1):
+                _vta, _need = _list_coerce_pair(value_node, _elem_ta, scope, (ctx.reg if ctx is not None else None), (ctx.func_table if ctx is not None else None), (ctx.records if ctx is not None else None), (ctx.record_methods if ctx is not None else None))
                 _emit_container_coerce(value_node, _vta, _elem_ta, scope, out, ctx)
             else:
                 val_ctx_dtype = (_ta_to_spec(_elem_ta) if _nested
@@ -6455,7 +6536,7 @@ def _kiem_tai_dung_ten(wc: "WalkCtx", reg: "Registry", name: "str", rhs_node: "T
 def _fp_declare_scalar(wc: "WalkCtx", reg: "Registry", name: "str", rhs_node: "TkvNode"):
     if name in wc.declared_names:
         if name in wc.shadow_ok:
-            # BUG C1/C2 (2026-10-26, COMPILER_TEAM_REQUEST3 §4): ten nay la HANG
+            # BUG C1/C2 (2026-10-26, COMPILER_TEAM_REQUEST3 Â§4): ten nay la HANG
             # SO CAP MODULE ma chinh ham nay dang gan lai -> Python tao local MOI
             # (shadow hang so). Bo rang buoc const (idx = -1) khoi declared_names
             # de duong khai local phia duoi chay binh thuong: neu khong,
@@ -6633,7 +6714,7 @@ def _fp_declare_scalar(wc: "WalkCtx", reg: "Registry", name: "str", rhs_node: "T
 _SCALAR_FOR_COERCE: "set[str]" = {'i32', 'i64', 'f32', 'f64', 'int'}
 
 
-def _ta_tu_nhien_list(arg_node: "TkvNode", scope: "Scope") -> "TypeAnn":
+def _ta_tu_nhien_list(arg_node: "TkvNode", scope: "Scope", reg: "Registry"=None, func_table: "dict[str,TkvSig]"=None, records: "dict[str,list[(str,TkvTypeAnn)]]"=None, record_methods: "dict[str,dict[str,Signature]]"=None) -> "TypeAnn":
     """TypeAnn TU NHIEN cua 1 bieu thuc o vi tri doi so (bien, hoac
     slice/index tren bien) - None neu khong xac dinh duoc.
 
@@ -6649,6 +6730,10 @@ def _ta_tu_nhien_list(arg_node: "TkvNode", scope: "Scope") -> "TypeAnn":
         if src_ta is not None and src_ta.elem_ta is not None:
             return src_ta.elem_ta
         return src_ta
+    if k == 'slice_expr' and reg is not None:
+        _se_ta9 = _slice_expr_base_ta(reg, arg_node, scope, func_table, records, record_methods)
+        if _se_ta9 is not None and _se_ta9.shape_ten == 'list':
+            return _se_ta9
     return None
 
 
@@ -6664,20 +6749,20 @@ def _can_coerce(arg_ta: "TypeAnn", param_ta: "TypeAnn") -> "i32":
     return 1
 
 
-def _list_coerce_pair(arg_node: "TkvNode", param_ta: "TypeAnn", scope: "Scope") -> "(TypeAnn,i32)":
+def _list_coerce_pair(arg_node: "TkvNode", param_ta: "TypeAnn", scope: "Scope", reg: "Registry"=None, func_table: "dict[str,TkvSig]"=None, records: "dict[str,list[(str,TkvTypeAnn)]]"=None, record_methods: "dict[str,dict[str,Signature]]"=None) -> "(TypeAnn,i32)":
     """(arg_ta, can_ep) cho cap doi so/tham so list."""
     if param_ta is None or param_ta.shape_ten != 'list':
         return None, 0
-    arg_ta = _ta_tu_nhien_list(arg_node, scope)
+    arg_ta = _ta_tu_nhien_list(arg_node, scope, reg, func_table, records, record_methods)
     if arg_ta is None or arg_ta.shape_ten != 'list':
         return None, 0
     return arg_ta, _can_coerce(arg_ta, param_ta)
 
 
-def _coerce_can(arg_node: "TkvNode", param_ta: "TypeAnn", scope: "Scope") -> "i32":
+def _coerce_can(arg_node: "TkvNode", param_ta: "TypeAnn", scope: "Scope", reg: "Registry"=None, func_table: "dict[str,TkvSig]"=None, records: "dict[str,list[(str,TkvTypeAnn)]]"=None, record_methods: "dict[str,dict[str,Signature]]"=None) -> "i32":
     """Chi 1 phan cua `_list_coerce_pair` (thuoc so 'can_ep') - boc tuple ra
     de lenh `elif` khong phai index truc tiep ValueTuple (khong co indexer)."""
-    _ta, can = _list_coerce_pair(arg_node, param_ta, scope)
+    _ta, can = _list_coerce_pair(arg_node, param_ta, scope, reg, func_table, records, record_methods)
     return can
 
 
@@ -6805,7 +6890,7 @@ def _khai_bien_tam_gen_cho_goi(call_node: "TkvNode", ctx: "WalkCtx"):
             continue
         gen_class = _ten_lop_gen_wc(arg_node, ctx)
         if gen_class is None:
-            arg_ta, need = _list_coerce_pair(arg_node, ta, ctx.infer_scope)
+            arg_ta, need = _list_coerce_pair(arg_node, ta, ctx.infer_scope, ctx.reg, ctx.func_table, ctx.records, ctx.record_methods)
             if need:
                 ctx.declare_named('__coerce' + str(nid(arg_node)) + '_src',
                                   TypeAnn(arg_ta.dtype, 'list', elem_ta=arg_ta.elem_ta))
@@ -6846,7 +6931,7 @@ def _fp_collect_ternary_temps(wc: "WalkCtx", reg: "Registry", expr_node: "TkvNod
     # Boc lambda (2026-09-24): truyen THANG ten ham long lam GIA TRI thi hat
     # giong khong nang duoc no (can doi tuong closure) - va MOI loi goi
     # truc tiep toi no tung dich thanh `call` toi method KHONG TON TAI.
-    _declare_slice_temps(expr_node, tao_walk_ctx(declare_named=(lambda a0, a1: _khai_ten_wc(wc, a0, a1))))
+    _declare_slice_temps(expr_node, tao_walk_ctx(reg=wc.reg, infer_scope=wc.infer_scope, func_table=wc.func_table, records=wc.records, record_methods=wc.record_methods, defer=wc.defer, declare_named=(lambda a0, a1: _khai_ten_wc(wc, a0, a1))))
     _khai_bien_tam_gen_cho_bieu_thuc(expr_node, wc)
     # Walrus 'NAME := expr' (Phase 13, 2026-08-29): tai dung NGUYEN
     # VEN declare_scalar (dung boi 'x = expr' thuong) de suy dtype tu
@@ -6961,7 +7046,7 @@ def _khai_local(declared_names: "set[str]", locals_decl: "list[(str,TypeAnn)]", 
     KeyValuePair. Truoc 2026-09-29 la 2 ham long declare_array/declare_named
     than giong het nhau."""
     if shadow_ok is not None and name in shadow_ok:
-        # BUG C1/C2 (2026-10-26, COMPILER_TEAM_REQUEST3 §4): gan lai ten HANG
+        # BUG C1/C2 (2026-10-26, COMPILER_TEAM_REQUEST3 Â§4): gan lai ten HANG
         # SO CAP MODULE trong chinh ham nay -> Python tao local MOI (shadow).
         # Bo rang buoc const (idx=-1) khoi declared_names de duong khai local
         # binh thuong duoc chay - neu khong, _store_var sinh `stloc -1` ->
@@ -7293,7 +7378,16 @@ def _declare_slice_temps(node: "TkvNode", ctx: "WalkCtx"):
     va gay 'bien __sliceN_start chua duoc khai bao' luc codegen."""
     if not la_node(node):
         return
-    if node and ekind(node) == 'slice':
+    if node and ekind(node) in ('slice', 'slice_expr'):
+        if ekind(node) == 'slice_expr':
+            _bta9 = _slice_base_ta_of(ctx.reg, node, ctx.infer_scope, ctx.func_table, ctx.records, ctx.record_methods)
+            if _bta9 is not None:
+                if _bta9.shape_ten == 'list':
+                    ctx.declare_named(f'__slice{nid(node)}_base', TypeAnn(_bta9.dtype, 'list', elem_ta=_bta9.elem_ta))
+                elif _bta9.dtype == 'str' and _bta9.la_vo_huong():
+                    ctx.declare_named(f'__slice{nid(node)}_base', TypeAnn('str', None))
+            elif ctx.defer is not None:
+                ctx.defer(lambda: _declare_slice_temps(node, ctx))
         # local AN i32 giu gia tri 'start' (tinh 1 LAN, dung lai 2 lan: lam
         # tham so Substring() VA lam so hang tru khi tinh 'count' =
         # stop-start) - xem il_features/slicing.py's compile_slice.
@@ -8757,7 +8851,7 @@ def gen_il_function(reg: "Registry", sig: "TkvSig", body_lines: "list[str]", wit
                                + f'(indent={bad_indent}, ky vong {base_indent} - co the thieu '
                                + "'if'/'for' truoc do, hoac 'else' khong khop 'if')")
 
-    # BUG C1/C2 (2026-10-26, COMPILER_TEAM_REQUEST3 §4): tinh tap ten HANG SO
+    # BUG C1/C2 (2026-10-26, COMPILER_TEAM_REQUEST3 Â§4): tinh tap ten HANG SO
     # CAP MODULE ma chinh ham nay gan lai -> phai khai local MOI (Python shadow)
     # chu khong dung rang buoc const idx=-1 (mau `stloc -1` -> CLR nem
     # InvalidProgramException ma compile KHONG bao loi). Loai tham so (van
@@ -9168,10 +9262,21 @@ def gen_il_generator_function(reg: "Registry", sig: "TkvSig", body_lines: "list[
            # da duoc doi qua ctx['il_type_str'] roi, khong con doc khoa nay nua) -
            # day chi la hang rao an toan cho tuong lai.
            extern_class_defs=il_extern_dtype._EXTERN_CLASS_DEFS,
+           locals_decl=locals_decl,
            gen_ctx=gen_ctx)
 
     body_code = []
     _codegen_stmts(stmts, scope, body_code, body_dtype, ctx, sig)
+
+    # G2: temps cap o except-path luc codegen body (LICM-rebuild slice/
+    # ternary...) da append vao locals_decl (chia se qua G1) - gop vao
+    # field_vars de .locals/.field phat dung slot. Khong co append nao
+    # (truong hop thuong): vong khong chay, khong doi hanh vi.
+    _tail_i = state_copy_idx - len(sig.params)
+    while _tail_i < len(locals_decl):
+        field_vars.append(locals_decl[_tail_i])
+        _tail_i = _tail_i + 1
+    state_copy_idx = len(field_vars)
 
     body_start_lbl = f'{sig.name}_GENSTART'
     finish_lbl = f'{sig.name}_GENFINISH'
@@ -9356,7 +9461,7 @@ def gen_il_program(reg: "Registry", sig_body_pairs: "list[(TkvSig,list[str],i32)
     # ... va `_LICM_DA_LAM` cung vay: no luu CHI SO ROW, ma `reset_pool` vua
     # lam cho cac chi so do tro toi row cu cua chuong trinh truoc. Neu quen
     # xoa, 1 vong lap hoan toan khac o chuong trinh sau bi coi nhu "da LICM"
-    # va mat toi uu - im lặng, khong bao loi. Xem control_flow.tkv.
+    # va mat toi uu - im láº·ng, khong bao loi. Xem control_flow.tkv.
     _licm_reset()
     func_table = {sig.name: sig for sig, _, _start in sig_body_pairs}
     dup = [name for name in func_table if

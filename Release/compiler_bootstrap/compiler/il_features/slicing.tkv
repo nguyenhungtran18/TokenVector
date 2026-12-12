@@ -455,7 +455,8 @@ def compile_slice(node: "TkvNode", scope: "Scope", out: "list[str]", dtype: "str
         # Cap temp ngay tai day (AN TOAN: `.locals init` sinh SAU codegen
         # tu ctx.locals_decl, giong cach LICM tu cap __licmN).
         ctx.locals_decl.append((_ten_slice, TypeAnn('i32', None)))
-        start_idx = len(ctx.locals_decl) - 1
+        _ld9: "list[(str,TypeAnn)]" = ctx.locals_decl
+        start_idx = len(_ld9) - 1
         scope.add_local(_ten_slice, start_idx, TypeAnn('i32', None))
 
     def _emit_bound(bnode: "TkvNode", default_is_count: "i32"):
@@ -486,22 +487,131 @@ def compile_slice(node: "TkvNode", scope: "Scope", out: "list[str]", dtype: "str
     out.append(f'    {slice_call}')
 
 
+def compile_slice_expr(node: "TkvNode", scope: "Scope", out: "list[str]", dtype: "str", ctx: "Ctx"):
+    """EXPR_CODEGEN cho tag 'slice_expr' - slice tren BIEU THUC (vd
+    'lol[0][1:]', 'xs[1:4][1:]'). Co so duoc nap 1 LAN vao temp
+    '__slice<id>_base' (bounds co the co side-effect, khong duoc danh gia
+    lai co so) roi cat giong het compile_slice."""
+    base_node = ea_nut(node)
+    start_node = eb_nut(node)
+    stop_node = ec_nut(node)
+    src_ta = _slice_base_ta_of(ctx.reg, base_node, scope, ctx.func_table, ctx.records, ctx.record_methods)
+    _ensure_class_slice(ctx)
+    compile_expr = ctx.compile_expr
+    if src_ta is None:
+        raise SyntaxError(
+            f"il_codegen: slice tren bieu thuc co co so khong xac dinh duoc kieu "
+            f"(kind={ekind(base_node)!r}) - chi ho tro list hoac string")
+    if src_ta.shape_ten == 'list':
+        list_type = ctx.il_type_str(src_ta, (ctx.records if ctx is not None else None))
+        count_call = f'callvirt instance int32 {list_type}::get_Count()'
+        slice_call = (
+            f'callvirt instance class [mscorlib]System.Collections.Generic.List`1<!0> '
+            f'{list_type}::GetRange(int32, int32)')
+    elif src_ta.dtype == 'str' and src_ta.la_vo_huong():
+        count_call = 'callvirt instance int32 [mscorlib]System.String::get_Length()'
+        slice_call = 'callvirt instance string [mscorlib]System.String::Substring(int32, int32)'
+    else:
+        raise SyntaxError(
+            f"il_codegen: slice tren bieu thuc chi ho tro tren list hoac string, "
+            f"co so co shape={src_ta.shape_repr()} dtype={src_ta.dtype!r}")
+    _ten_base = f'__slice{nid(node)}_base'
+    try:
+        base_idx = scope.tra(_ten_base).idx
+    except KeyError:
+        if src_ta.shape_ten == 'list':
+            base_ta_new = TypeAnn(src_ta.dtype, 'list', elem_ta=src_ta.elem_ta)
+        else:
+            base_ta_new = TypeAnn('str', None)
+        # Localize truoc khi len(): len() thang tren field ctx.locals_decl
+        # NullRef trong tkvc da bien dich (attr-receiver re-derivation
+        # trong _compile_len_of_expr) - ban local di qua var fast path.
+        # Them scope-max: trong generator scope (params la local) slot
+        # dung = max(len(locals_decl), max local idx scope + 1).
+        _ld9: "list[(str,TypeAnn)]" = ctx.locals_decl
+        base_idx = len(_ld9)
+        for _sn9 in scope.vars:
+            _bd9 = scope.vars[_sn9]
+            if (_bd9.kind == 'local' or _bd9.kind == 'boxed') and _bd9.idx + 1 > base_idx:
+                base_idx = _bd9.idx + 1
+        ctx.locals_decl.append((_ten_base, base_ta_new))
+        scope.add_local(_ten_base, base_idx, base_ta_new)
+    _ten_slice = f'__slice{nid(node)}_start'
+    try:
+        start_idx = scope.tra(_ten_slice).idx
+    except KeyError:
+        _ld9b: "list[(str,TypeAnn)]" = ctx.locals_decl
+        start_idx = len(_ld9b)
+        for _sn9b in scope.vars:
+            _bd9b = scope.vars[_sn9b]
+            if (_bd9b.kind == 'local' or _bd9b.kind == 'boxed') and _bd9b.idx + 1 > start_idx:
+                start_idx = _bd9b.idx + 1
+        ctx.locals_decl.append((_ten_slice, TypeAnn('i32', None)))
+        scope.add_local(_ten_slice, start_idx, TypeAnn('i32', None))
+    compile_expr(base_node, scope, out, src_ta.dtype, ctx)
+    out.append(f'    stloc {base_idx}')
+
+    def _emit_bound_e(bnode: "TkvNode", default_is_count: "i32"):
+        nonlocal compile_expr, count_call, ctx, out, scope, base_idx
+        if bnode is None:
+            if default_is_count:
+                out.append(f'    ldloc {base_idx}')
+                out.append(f'    {count_call}')
+            else:
+                out.append('    ldc.i4.0')
+            return
+        compile_expr(bnode, scope, out, 'i32', ctx)
+        out.append(f'    ldloc {base_idx}')
+        out.append(f'    {count_call}')
+        out.append(f'    call int32 {_SLICE_CLASS}::Norm(int32, int32)')
+
+    _emit_bound_e(start_node, default_is_count=False)
+    out.append(f'    stloc {start_idx}')
+    out.append(f'    ldloc {base_idx}')
+    out.append(f'    ldloc {start_idx}')
+    _emit_bound_e(stop_node, default_is_count=True)
+    out.append(f'    ldloc {start_idx}')
+    out.append(f'    call int32 {_SLICE_CLASS}::Cnt(int32, int32)')
+    out.append(f'    {slice_call}')
+
+
 def compile_slice_step(args: "list[TkvNode]", scope: "Scope", out: "list[str]", dtype: "str", ctx: "Ctx"):
     """'name[a:b:c]' -> slice_step(name, a, b, c, co) (il_core parse_factor). Ngu nghia Python:
     buoc am duyet nguoc, chi so am/vuot bien bi kep, buoc 0 nem ValueError. list va string."""
-    if len(args) != 5 or ekind(args[0]) != 'var':
+    if len(args) != 5:
         raise SyntaxError("il_codegen: slice co buoc chi ho tro tren 1 bien list hoac string")
-    src_name = ea_str(args[0])
-    src_ta = scope.tra(src_name).ta
+    base_is_var = ekind(args[0]) == 'var'
+    src_name = ''
+    if base_is_var:
+        src_name = ea_str(args[0])
+        src_ta = scope.tra(src_name).ta
+    else:
+        # Co so la bieu thuc ('lol[0][::2]', 'f()[::-1]'): suy TypeAnn cua
+        # co so qua _slice_base_ta_of; nap gia tri co so 1 lan (ngay truoc
+        # cac bound) thay vi load_var_ref theo ten.
+        # LUU Y: src_name la bien bi closure _load_step_base bat (StrCell) -
+        # cell chi duoc tao o lan gan DAU TIEN; gan '' o day (nhanh else)
+        # tren cell null -> NullRef. Da khoi tao truoc if/else o tren.
+        src_ta = _slice_base_ta_of(ctx.reg, args[0], scope, ctx.func_table, ctx.records, ctx.record_methods)
+        if src_ta is None:
+            raise SyntaxError("il_codegen: slice co buoc chi ho tro tren 1 bien list hoac string")
     _ensure_class_slice(ctx)
     compile_expr = ctx.compile_expr
+
+    def _load_step_base():
+        nonlocal compile_expr, ctx, out, scope, src_name, src_ta, args, base_is_var
+        if base_is_var:
+            ctx.load_var_ref(src_name, scope, out)
+        else:
+            compile_expr(args[0], scope, out, src_ta.dtype, ctx)
+
     if src_ta.shape_ten == 'list':
-        if src_ta.elem_ta is not None:
+        if base_is_var and src_ta.elem_ta is not None:
             raise SyntaxError("il_codegen: slice co buoc tren list long nhau (list[list[...]]) chua ho tro")
         list_type = ctx.il_type_str(src_ta, (ctx.records if ctx is not None else None))
         vt = list_type.index('<')
         elem_il = list_type[vt + 1:len(list_type) - 1]
-        ctx.load_var_ref(src_name, scope, out)
+        _load_step_base()
         k = 1
         while k <= 4:
             compile_expr(args[k], scope, out, 'i32', ctx)
@@ -510,7 +620,7 @@ def compile_slice_step(args: "list[TkvNode]", scope: "Scope", out: "list[str]", 
                    f'(class [mscorlib]System.Collections.Generic.List`1<!!0>, int32, int32, int32, int32)')
         return
     if src_ta.dtype == 'str' and src_ta.la_vo_huong():
-        ctx.load_var_ref(src_name, scope, out)
+        _load_step_base()
         k = 1
         while k <= 4:
             compile_expr(args[k], scope, out, 'i32', ctx)
@@ -550,6 +660,7 @@ def bootstrap_slicing(reg: "Registry"):
     """
     register_assign_rhs_parser(reg, 'list_slice', try_rhs_list_slice)
     register_expr_codegen(reg, 'slice', compile_slice)
+    register_expr_codegen(reg, 'slice_expr', compile_slice_expr)
     register_expr_builtin(reg, 'slice_step', compile_slice_step, 'str')
     register_expr_builtin(reg, 'zeros_list', compile_zeros_list, None, return_shape='list')
     register_expr_builtin(reg, 'torch_step124', compile_torch_step124, 'i64')

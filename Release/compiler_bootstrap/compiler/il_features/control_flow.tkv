@@ -1338,6 +1338,13 @@ def _licm_con(node: "TkvNode") -> "list[TkvNode]":
         if la_node(ec_nut(node)):
             ra.append(ec_nut(node))
         return ra
+    if k == 'slice_expr':
+        ra.append(ea_nut(node))
+        if la_node(eb_nut(node)):
+            ra.append(eb_nut(node))
+        if la_node(ec_nut(node)):
+            ra.append(ec_nut(node))
+        return ra
     if k == 'call' or k == 'index':
         # 'call:1': 'str' (TEN HAM), 'call:2': 'ds' - danh sach node o O2.
         for x in eb_ds(node):
@@ -1453,6 +1460,9 @@ def _licm_viet_node(node: "TkvNode", bang: "dict[str,str]") -> "TkvNode":
     if k == 'slice':
         return mk4(k, o_str(ea_str(node)), _licm_o_nut(eb_nut(node), bang),
                    _licm_o_nut(ec_nut(node), bang))
+    if k == 'slice_expr':
+        return mk4(k, o_nut(_licm_viet_node(ea_nut(node), bang)),
+                   _licm_o_nut(eb_nut(node), bang), _licm_o_nut(ec_nut(node), bang))
     if k == 'call' or k == 'index':
         return mk3(k, o_str(ea_str(node)), o_ds(_licm_viet_ds(eb_ds(node), bang)))
     if k == 'method_call':
@@ -1537,10 +1547,11 @@ def _licm(stmt: "i32", scope: "Scope", body: "list[str]", ctx: "Ctx") -> "i32":
     # tu hieu chuoi `.locals init` sinh o gen_il_function).
     bang: "dict[str,str]" = {}
     for i in range(len(so)):
-        bang[so[i]] = '__licm' + str(len(ctx.locals_decl))
+        _ld9: "list[(str,TypeAnn)]" = ctx.locals_decl
+        bang[so[i]] = '__licm' + str(len(_ld9))
         ta = TypeAnn(dt[i], None)
         ctx.locals_decl.append((bang[so[i]], ta))
-        scope.add_local(bang[so[i]], len(ctx.locals_decl) - 1, ta)
+        scope.add_local(bang[so[i]], len(_ld9) - 1, ta)
     # Preheader: tinh TAT CA truoc khi vao vong.
     for i in range(len(so)):
         ctx.compile_expr(ra[so[i]], scope, body, dt[i], ctx)
@@ -2023,6 +2034,12 @@ def _p6_co_call(node: "TkvNode") -> "i32":
         if _p6_co_call(ea_nut(node)) == 1:
             return 1
         return _p6_co_call(eb_nut(node))
+    if k == 'slice_expr':
+        if _p6_co_call(ea_nut(node)) == 1:
+            return 1
+        if _p6_co_call(eb_nut(node)) == 1:
+            return 1
+        return _p6_co_call(ec_nut(node))
     # #8 Y2 (2026-10-29): dieu kien `if` thuong la `compare`/`boolop` - phai
     # duyet qua no, nguoc lai `if a[i] > f()` bi coi la khong goi/khong doc
     # chi so -> unswitch sai (giong bug `_p6_gom_doc` duoi day).
@@ -2054,6 +2071,12 @@ def _p6_co_index(node: "TkvNode") -> "i32":
     # compare chua index, khong duyet qua no thi dieu kien bi HOIST ra ngoai
     # vong voi chi so cua lan lap truoc.
     if k == 'compare' or k == 'boolop':
+        if _p6_co_index(eb_nut(node)) == 1:
+            return 1
+        return _p6_co_index(ec_nut(node))
+    if k == 'slice_expr':
+        if _p6_co_index(ea_nut(node)) == 1:
+            return 1
         if _p6_co_index(eb_nut(node)) == 1:
             return 1
         return _p6_co_index(ec_nut(node))
@@ -2090,6 +2113,11 @@ def _p6_gom_doc(node: "TkvNode", ds_ten: "list[str]"):
     if k == 'index_expr':
         _p6_gom_doc(ea_nut(node), ds_ten)
         _p6_gom_doc(eb_nut(node), ds_ten)
+        return
+    if k == 'slice_expr':
+        _p6_gom_doc(ea_nut(node), ds_ten)
+        _p6_gom_doc(eb_nut(node), ds_ten)
+        _p6_gom_doc(ec_nut(node), ds_ten)
         return
     if k == 'call' or k == 'method_call' or k == 'method_call_expr':
         _ds2 = eb_ds(node)
@@ -2221,6 +2249,10 @@ def _p6_chi_so_doc_lane(node: "TkvNode", lane_ten: "list[str]") -> "i32":
         return 0
     if k == 'index_expr':
         return _p6_co_ten(eb_nut(node), lane_ten)
+    if k == 'slice_expr':
+        if _p6_co_ten(eb_nut(node), lane_ten) == 1:
+            return 1
+        return _p6_co_ten(ec_nut(node), lane_ten)
     return 0
 
 
@@ -2547,7 +2579,8 @@ def _p6_dang_ky_arr(scope: "Scope", ctx: "Ctx", ten: "str", ptr_map: "dict[str,s
     `ctx.compile_expr` chay tren node da viet lai - vi vay luon co ten de dung."""
     if ten in ptr_map:
         return ptr_map[ten]
-    name = '__p6a' + str(len(ctx.locals_decl))
+    _ld9: "list[(str,TypeAnn)]" = ctx.locals_decl
+    name = '__p6a' + str(len(_ld9))
     # PERF (2026-10-27): khai la `float32[]` (dims rank-1) chu khong phai
     # `object`. Neu de `object` thi MOI phan tu trong vong vector lai phai
     # sinh them mot `castclass float32[]` (xem push_v_load4a) - do tren vong
@@ -2565,7 +2598,7 @@ def _p6_dang_ky_arr(scope: "Scope", ctx: "Ctx", ten: "str", ptr_map: "dict[str,s
         _dt_a = 'f32'
     ta = TypeAnn(_dt_a, None, dims=[0])
     ctx.locals_decl.append((name, ta))
-    scope.add_local(name, len(ctx.locals_decl) - 1, ta)
+    scope.add_local(name, len(_ld9) - 1, ta)
     # #8 (2026-10-29): khai LUON 1 local `T&` song song (ten `__p6b<N>` voi
     # cung N) chua `&arr[0]` - duoc nap trong `_p6_hoist_items` (TRUOC vong)
     # de vong nong tinh dia chi `byref + ofs` khong con bounds-check.
@@ -2575,7 +2608,7 @@ def _p6_dang_ky_arr(scope: "Scope", ctx: "Ctx", ten: "str", ptr_map: "dict[str,s
     _el_b = 'float64' if _dt_a == 'f64' else 'float32'
     _tb = TypeAnn(_el_b + '&', 'byref')
     ctx.locals_decl.append(('__p6b' + name[5:], _tb))
-    scope.add_local('__p6b' + name[5:], len(ctx.locals_decl) - 1, _tb)
+    scope.add_local('__p6b' + name[5:], len(_ld9) - 1, _tb)
     ptr_map[ten] = name
     return name
 
@@ -3060,17 +3093,19 @@ def _p6_tao_shadow(scope: "Scope", ctx: "Ctx", pre_ten: "list[str]",
             # Chi bien TkvInt (khieu) can shadow - i32/i64 da la ldloc native.
             if _ta_s is None or _ta_s.dtype != 'int':
                 continue
-            _sh = '__p6n' + str(len(ctx.locals_decl))
+            _ld9: "list[(str,TypeAnn)]" = ctx.locals_decl
+            _sh = '__p6n' + str(len(_ld9))
             _ta_sh = TypeAnn('i64', None)
             ctx.locals_decl.append((_sh, _ta_sh))
-            scope.add_local(_sh, len(ctx.locals_decl) - 1, _ta_sh)
+            scope.add_local(_sh, len(_ld9) - 1, _ta_sh)
             shadow_bang[_ten] = _sh
             shadow_khai.append(_ten)
     # LANE shadow (#8 Y1): moi lane temp mot local rieng. Kieu dung kieu
     # GOC cua lane: f32 -> `f32x4` (Vector4), f64 -> `f64x4` (Vector<double>)
     # de 4 lane bit-giong duong scalar tuong ung (#8, 2026-10-29).
     for _lt in lane_ten:
-        _lv = '__p6v' + str(len(ctx.locals_decl))
+        _ld9: "list[(str,TypeAnn)]" = ctx.locals_decl
+        _lv = '__p6v' + str(len(_ld9))
         _dt_lv = 'f32x4'
         try:
             _ta_lv = scope.tra(_lt).ta
@@ -3080,7 +3115,7 @@ def _p6_tao_shadow(scope: "Scope", ctx: "Ctx", pre_ten: "list[str]",
             _dt_lv = 'f32x4'
         _talv = TypeAnn(_dt_lv, None)
         ctx.locals_decl.append((_lv, _talv))
-        scope.add_local(_lv, len(ctx.locals_decl) - 1, _talv)
+        scope.add_local(_lv, len(_ld9) - 1, _talv)
         lane_bang[_lt] = _lv
     # Doi ten trong ke hoach: chi so -> shadow i64, doc lane -> shadow f32x4
     if len(shadow_bang) > 0 or len(lane_bang) > 0:
@@ -4026,10 +4061,11 @@ def _p6_vectorize_for(stmt: "i32", scope: "Scope", body: "list[str]", body_dtype
         # trong than, xem §4 YEU CAU #6). Neu `n` qua lon cho kieu do thi
         # `conv.ovf.i4`/`ToI32` van nem OverflowException - CHUNG dung nghia
         # voi luong goc, chi di ra khoi vong nong.
-        _ten_n = '__p6b' + str(len(ctx.locals_decl))
+        _ld9: "list[(str,TypeAnn)]" = ctx.locals_decl
+        _ten_n = '__p6b' + str(len(_ld9))
         _ta_n = TypeAnn(_dv, None)
         ctx.locals_decl.append((_ten_n, _ta_n))
-        scope.add_local(_ten_n, len(ctx.locals_decl) - 1, _ta_n)
+        scope.add_local(_ten_n, len(_ld9) - 1, _ta_n)
         ctx.compile_expr(n_node, scope, body, _dv, ctx)
         body.append('    stloc ' + _ten_n)
         _n_node = mk2('var', o_str(_ten_n))

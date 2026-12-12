@@ -191,6 +191,31 @@ def fpw_for_in_generator(stmt: "i32", ctx: "WalkCtx"):
     ctx.walk_fn(lay_than(stmt, 'body'))
 
 
+def _gen_ensure_one_coerce_temp(nm: "str", ta: "TypeAnn", scope: "Scope", ctx: "Ctx") -> "i32":
+    try:
+        return scope.tra(nm).idx
+    except KeyError:
+        _ld9: "list[(str,TypeAnn)]" = ctx.locals_decl
+        ix9 = len(_ld9)
+        for _sn9 in scope.vars:
+            _bd9 = scope.vars[_sn9]
+            if (_bd9.kind == 'local' or _bd9.kind == 'boxed') and _bd9.idx + 1 > ix9:
+                ix9 = _bd9.idx + 1
+        ctx.locals_decl.append((nm, ta))
+        scope.add_local(nm, ix9, ta)
+        return ix9
+
+
+def _gen_ensure_coerce_temps(arg_node: "TkvNode", arg_ta: "TypeAnn", param_ta: "TypeAnn", scope: "Scope", ctx: "Ctx") -> "i32":
+    # Duong generator bo qua _expr_call nen first-pass
+    # (_khai_bien_tam_gen_cho_goi) khong khai cac temp nay - dam bao o day.
+    tag9 = '__coerce' + str(nid(arg_node))
+    r1 = _gen_ensure_one_coerce_temp(tag9 + '_src', TypeAnn(arg_ta.dtype, 'list', elem_ta=arg_ta.elem_ta), scope, ctx)
+    r2 = _gen_ensure_one_coerce_temp(tag9 + '_out', TypeAnn(param_ta.dtype, 'list', elem_ta=param_ta.elem_ta), scope, ctx)
+    r3 = _gen_ensure_one_coerce_temp(tag9 + '_i', TypeAnn('i32', None), scope, ctx)
+    return 0
+
+
 def codegen_for_in_generator(stmt: "i32", scope: "Scope", body: "list[str]", body_dtype: "str", ctx: "Ctx", sig: "TkvSig", codegen_stmts_fn: "func(list[i32], Scope, list[str], str, Ctx, TkvSig)->void"):
     func_table = ctx.func_table
     callee = func_table[lay_str(stmt, 'callee_name')]
@@ -209,8 +234,16 @@ def codegen_for_in_generator(stmt: "i32", scope: "Scope", body: "list[str]", bod
     for arg_node, p in zip(lay_ds_nut(stmt, 'arg_nodes'), callee.params):
         # Round 3 (2026-08-19): shape-string convention cho list-literal
         # long nhau lam doi so generator ('for x in gen([[1,2],[3,4]]):').
-        compile_expr(arg_node, scope, body,
-                     value_dtype_spec_for_ta(p.type_ann, arg_node), ctx)
+        # Coerce list[int]<->list[i32] giong _expr_call (duong nay bo qua
+        # _expr_call nen truoc day khong co ep kieu - list ref bi doc lai
+        # kieu TkvInt o _expr_var widen -> OverflowException luc chay).
+        if p.type_ann.shape_ten == 'list' and _coerce_can(arg_node, p.type_ann, scope, ctx.reg, ctx.func_table, ctx.records, ctx.record_methods) == 1:
+            _at9, _need9 = _list_coerce_pair(arg_node, p.type_ann, scope, ctx.reg, ctx.func_table, ctx.records, ctx.record_methods)
+            _gen_ensure_coerce_temps(arg_node, _at9, p.type_ann, scope, ctx)
+            _emit_container_coerce(arg_node, _at9, p.type_ann, scope, body, ctx)
+        else:
+            compile_expr(arg_node, scope, body,
+                         value_dtype_spec_for_ta(p.type_ann, arg_node), ctx)
     callee_params_il = ', '.join([il_type_str(p.type_ann, None) for p in callee.params])
     class_name = ctx.class_name or 'Program'
     body.append(f'    call {gen_class} {class_name}::{lay_str(stmt, "callee_name")}({callee_params_il})')
@@ -440,7 +473,12 @@ def emit_generator_drain_as_container(arg_node: "TkvNode", gen_class_name: "str"
     end_lbl = tag + '_L' + str(n) + '_end'
     if ekind(arg_node) == 'call':
         for a, p in zip(eb_ds(arg_node), callee.params):
-            compile_expr(a, scope, out, value_dtype_spec_for_ta(p.type_ann, a), ctx)
+            if p.type_ann.shape_ten == 'list' and _coerce_can(a, p.type_ann, scope, ctx.reg, ctx.func_table, ctx.records, ctx.record_methods) == 1:
+                _at9, _need9 = _list_coerce_pair(a, p.type_ann, scope, ctx.reg, ctx.func_table, ctx.records, ctx.record_methods)
+                _gen_ensure_coerce_temps(a, _at9, p.type_ann, scope, ctx)
+                _emit_container_coerce(a, _at9, p.type_ann, scope, out, ctx)
+            else:
+                compile_expr(a, scope, out, value_dtype_spec_for_ta(p.type_ann, a), ctx)
         callee_params_il = ', '.join([il_type_str(p.type_ann, None) for p in callee.params])
         class_name = ctx.class_name or 'Program'
         out.append('    call ' + gen_class + ' ' + class_name + '::' +

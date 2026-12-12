@@ -419,7 +419,7 @@ def _tokenize_expr(s: "str") -> "list[(str,str)]":
 # TU-HOST DUOC, co tien le chay that (`stmt_row._KHOA_THAN`). Phep `in`
 # tren dict kiem KHOA nen cho goi khong doi.
 _POSTFIX_METHOD_BASES: "dict[str,str]" = {
-    'str_lit': "1", 'slice': "1", 'index': "1", 'index_expr': "1",
+    'str_lit': "1", 'slice': "1", 'slice_expr': "1", 'index': "1", 'index_expr': "1",
     'call': "1", 'method_call': "1", 'method_call_expr': "1",
     # 2026-09-26: chuoi thuoc tinh 'a.b.c' / 'a.b.m()'
     'attr': "1", 'attr_expr': "1",
@@ -808,7 +808,7 @@ class _ExprParser:
                 continue
             if not (k == 'OP' and v == '['):
                 return node
-            if ekind(node) in ('var', 'slice', 'shape'):
+            if ekind(node) in ('var', 'shape'):
                 # Cac dang nay da co duong xu ly RIENG (nhieu chieu, slice,
                 # mang co san) - khong chen vao, tra ve nguyen de nhanh cu
                 # bao loi/xu ly nhu truoc.
@@ -822,9 +822,45 @@ class _ExprParser:
                 # lien quan gap nay).
                 return node
             self.advance()
-            idx_node = self.parse_expr()
+            k3, v3 = self.peek()
+            if k3 == 'OP' and v3 == ':':
+                start_node = -1
+            else:
+                start_node = self.parse_expr()
+                k3, v3 = self.peek()
+            if k3 == 'OP' and v3 == ':':
+                # Slice tren BIEU THUC ('lol[0][1:]', 'f()[1:]', 'xs[1:4][0:]'):
+                # node 'slice_expr' (o1 = node co so) thay vi 'slice' (o1 = ten
+                # bien) - codegen nap co so 1 LAN vao temp roi cat.
+                self.advance()
+                k4, v4 = self.peek()
+                stop_node = -1
+                if not (k4 == 'OP' and (v4 == ']' or v4 == ':')):
+                    stop_node = self.parse_expr()
+                k4, v4 = self.peek()
+                if k4 == 'OP' and v4 == ':':
+                    self.advance()
+                    k5, v5 = self.peek()
+                    step_node = mk2('num', o_str('1'))
+                    if not (k5 == 'OP' and v5 == ']'):
+                        step_node = self.parse_expr()
+                    self.expect_op(']')
+                    co = 0
+                    if start_node != -1:
+                        co = co + 1
+                    else:
+                        start_node = mk2('num', o_str('0'))
+                    if stop_node != -1:
+                        co = co + 2
+                    else:
+                        stop_node = mk2('num', o_str('0'))
+                    node = mk3('call', o_str('slice_step'), o_ds([node, start_node, stop_node, step_node, mk2('num', o_str(str(co)))]))
+                    continue
+                self.expect_op(']')
+                node = mk4('slice_expr', o_nut(node), o_nut(start_node), o_nut(stop_node))
+                continue
             self.expect_op(']')
-            node = mk3('index_expr', o_nut(node), o_nut(idx_node))
+            node = mk3('index_expr', o_nut(node), o_nut(start_node))
 
     def _parse_call_args_m(self) -> "list[TkvNode]":
         """Doc '(' <bieu thuc> [',' ...] ')' - dung chung cho hau to goi.

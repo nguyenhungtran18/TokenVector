@@ -620,7 +620,8 @@ def _push_f32buf_list(args: "list[TkvNode]", scope: "Scope", out: "list[str]",
                       dtype: "str", ctx: "Ctx"):
     if len(args) != 2:
         raise SyntaxError("il_codegen: f32buf_list(p, n) can 2 tham so")
-    b = len(ctx.locals_decl)
+    _ld9: "list[(str,TypeAnn)]" = ctx.locals_decl
+    b = len(_ld9)
     arr = '__f2earr' + str(b)
     lst = '__f2elst' + str(b + 1)
     idx = '__f2eidx' + str(b + 2)
@@ -684,7 +685,8 @@ def _push_f64_zeros(args: "list[TkvNode]", scope: "Scope", out: "list[str]",
                     dtype: "str", ctx: "Ctx"):
     if len(args) != 1:
         raise SyntaxError("il_codegen: f64_zeros(n) can 1 tham so")
-    _n = len(ctx.locals_decl)
+    _ld9: "list[(str,TypeAnn)]" = ctx.locals_decl
+    _n = len(_ld9)
     _arr = '__fz' + str(_n)
     ctx.locals_decl.append((_arr, TypeAnn('f64', 'array')))
     ctx.compile_expr(args[0], scope, out, 'i32', ctx)
@@ -702,7 +704,8 @@ def _push_list_raw_ptr(args: "list[TkvNode]", scope: "Scope", out: "list[str]",
                        dtype: "str", ctx: "Ctx"):
     if len(args) != 1:
         raise SyntaxError("il_codegen: list_raw_ptr(xs) can 1 tham so")
-    b = len(ctx.locals_decl)
+    _ld9: "list[(str,TypeAnn)]" = ctx.locals_decl
+    b = len(_ld9)
     arr = '__lrp_arr' + str(b)
     hnd = '__lrp_h' + str(b + 1)
     ctx.locals_decl.append((arr, TypeAnn('f64', 'array')))
@@ -760,7 +763,8 @@ def _push_path_read_bytes_raw(args: "list[TkvNode]", scope: "Scope", out: "list[
                               dtype: "str", ctx: "Ctx"):
     if len(args) != 1:
         raise SyntaxError("il_codegen: path_read_bytes_raw(p) can 1 tham so")
-    b = len(ctx.locals_decl)
+    _ld9: "list[(str,TypeAnn)]" = ctx.locals_decl
+    b = len(_ld9)
     nm = '__prraw' + str(b)
     ctx.locals_decl.append((nm, TypeAnn('i32', 'u8array')))
     ctx.compile_expr(args[0], scope, out, 'str', ctx)
@@ -778,7 +782,8 @@ def _push_f64_list_n(args: "list[TkvNode]", scope: "Scope", out: "list[str]",
                      dtype: "str", ctx: "Ctx"):
     if len(args) != 1:
         raise SyntaxError("il_codegen: f64_list_n(n) can 1 tham so")
-    b = len(ctx.locals_decl)
+    _ld9: "list[(str,TypeAnn)]" = ctx.locals_decl
+    b = len(_ld9)
     lst = '__fln_lst' + str(b)
     num = '__fln_n' + str(b + 1)
     ctx.locals_decl.append((lst, TypeAnn('f64', 'list')))

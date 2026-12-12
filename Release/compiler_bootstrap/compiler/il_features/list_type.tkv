@@ -653,17 +653,18 @@ def _append_value_dtype_spec(ta: "TypeAnn", value_node: "TkvNode") -> "str":
     'list[i32]' theo dung quy uoc "dtype co the la chuoi mang shape" da
     dung o il_codegen.py's _il_ctor_param_type (Task 2/Phase 7).
 
-    CHI ap dung cho value_node la 'list_literal' (thu hep pham vi anh
-    huong): khi gia tri la 1 BIEN container da khai bao, duong cu
-    (ta.dtype) van dung - _expr_var khong hieu chuoi mang shape.
+    Ap dung cho MOI gia tri (literal HOAC bien container): truoc day chi
+    literal nhan shape spec, bien bi ep scalar ta.dtype ('i32') -> gia tri
+    list bi dien dich duoi ngu canh scalar, slot bi doc lai kieu TkvInt
+    (OverflowException luc chay voi 'lol.append(inner)' kieu
+    list[list[i32]]). Bien container can shape spec giong literal.
 
     Round 3 (2026-08-19): than ham nay TRUOC day tu tinh
     f'list[{ta.elem_ta.dtype}]' - chi dung 2 TANG, LECH voi ta_list_spec
     (de quy moi tang). Nay UY QUYEN cho ta_list_spec de chi con 1 NGUON
     SU THAT duy nhat cho "TypeAnn -> chuoi shape-string" (chong tai dien
     lop loi nay lan thu 4)."""
-    if (value_node and ekind(value_node) == 'list_literal'
-            and ta.elem_ta is not None and ta.elem_ta.shape_ten == 'list'):
+    if (value_node and ta.elem_ta is not None and ta.elem_ta.shape_ten == 'list'):
         return ta_elem_spec(ta)
     return ta.dtype
 
@@ -1098,7 +1099,7 @@ def _ta_ds_hang(node: "TkvNode", scope: "Scope") -> "TypeAnn":
     return TypeAnn(d, 'list')
 
 
-def _ta_ds_mot_ben(ben: "TkvNode", func_table: "dict[str,TkvSig]", scope: "Scope") -> "TypeAnn":
+def _ta_ds_mot_ben(ben: "TkvNode", func_table: "dict[str,TkvSig]", scope: "Scope", reg: "Registry"=None, records: "dict[str,list[(str,TkvTypeAnn)]]"=None, record_methods: "dict[str,dict[str,Signature]]"=None) -> "TypeAnn":
     """TypeAnn list cua MOT toan hang '+'/'*' (bien / cat lat / loi goi ham / '+' long nhau), hoac None."""
     k = ekind(ben)
     if k == 'var' or k == 'slice':
@@ -1108,19 +1109,23 @@ def _ta_ds_mot_ben(ben: "TkvNode", func_table: "dict[str,TkvSig]", scope: "Scope
             ta = None
         if ta is not None and ta.shape_ten == 'list':
             return ta
+    elif k == 'slice_expr' and reg is not None:
+        ta_se = _slice_expr_base_ta(reg, ben, scope, func_table, records, record_methods)
+        if ta_se is not None and ta_se.shape_ten == 'list':
+            return ta_se
     elif k == 'call' and func_table and ea_str(ben) in func_table:
         rt = func_table[ea_str(ben)].return_type
         if rt is not None and rt.shape_ten == 'list':
             return rt
     elif k == 'binop' and ea_str(ben) == '+':
-        return _ta_list_cong(ben, func_table, scope)
+        return _ta_list_cong(ben, func_table, scope, reg, records, record_methods)
     return None
 
 
-def _ta_list_cong(node: "TkvNode", func_table: "dict[str,TkvSig]", scope: "Scope") -> "TypeAnn":
+def _ta_list_cong(node: "TkvNode", func_table: "dict[str,TkvSig]", scope: "Scope", reg: "Registry"=None, records: "dict[str,list[(str,TkvTypeAnn)]]"=None, record_methods: "dict[str,dict[str,Signature]]"=None) -> "TypeAnn":
     """TypeAnn list cua phep '+' hai list, hoac None."""
     for ben in (eb_nut(node), ec_nut(node)):
-        ta = _ta_ds_mot_ben(ben, func_table, scope)
+        ta = _ta_ds_mot_ben(ben, func_table, scope, reg, records, record_methods)
         if ta is not None:
             return ta
     return None
@@ -1148,12 +1153,12 @@ def ta_set_toan_tu(node: "TkvNode", scope: "Scope") -> "TypeAnn":
     return None
 
 
-def _ta_list_lap(node: "TkvNode", func_table: "dict[str,TkvSig]", scope: "Scope") -> "TypeAnn":
+def _ta_list_lap(node: "TkvNode", func_table: "dict[str,TkvSig]", scope: "Scope", reg: "Registry"=None, records: "dict[str,list[(str,TkvTypeAnn)]]"=None, record_methods: "dict[str,dict[str,Signature]]"=None) -> "TypeAnn":
     """TypeAnn list cua 'ds * n' / 'n * ds' (lap list), ds la bien/literal/loi goi; None neu khong phai."""
     for ben in (eb_nut(node), ec_nut(node)):
         ta = _ta_ds_hang(ben, scope)
         if ta is None:
-            ta = _ta_ds_mot_ben(ben, func_table, scope)
+            ta = _ta_ds_mot_ben(ben, func_table, scope, reg, records, record_methods)
         if ta is not None:
             return ta
     return None

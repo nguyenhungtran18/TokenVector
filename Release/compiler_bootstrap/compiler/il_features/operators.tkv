@@ -210,6 +210,11 @@ def ta_ds_cua_nut(node: "TkvNode", scope: "Scope", ctx: "Ctx") -> "TypeAnn":
         if ta is not None and ta.shape_ten == 'list':
             return ta
         return None
+    if k == 'slice_expr' and ctx is not None:
+        ta_se = _slice_expr_base_ta(ctx.reg, node, scope, ctx.func_table, ctx.records, ctx.record_methods)
+        if ta_se is not None and ta_se.shape_ten == 'list':
+            return ta_se
+        return None
     if k == 'call':
         sig = None
         if ctx is not None and ctx.func_table:

@@ -1,0 +1,31 @@
+# -*- coding: utf-8 -*-
+"""slice_expr trong generator: plain (first-pass temps) + LICM-rebuild trong while loop."""
+
+__tkv_import__ = ["tkv_test_lib"]
+
+def gen_plain(xs: "list[i32]") -> "list[i32]":
+    yield xs[1:][2]
+
+def gen_loop(xs: "list[i32]", n: "i32") -> "list[i32]":
+    a = 1
+    b = 2
+    i = 0
+    while i < n:
+        yield xs[1:][a+b:][0]
+        i = i + 1
+
+def run() -> "i32":
+    total = 0
+    tested = 0
+    xs = [10, 20, 30, 40, 50]
+    out = ""
+    for v in gen_plain(xs):
+        out = out + str(v) + ","
+    tested = tested + 1
+    total = total + check("gen_slice_plain", out, "40,")
+    out2 = ""
+    for v in gen_loop(xs, 2):
+        out2 = out2 + str(v) + ","
+    tested = tested + 1
+    total = total + check("gen_slice_licm_loop", out2, "50,50,")
+    return test_summary("gen_slice_temp_test", total, tested)

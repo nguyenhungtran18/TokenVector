@@ -178,12 +178,13 @@ P6W32 = '__p6w32'
 def p6_khai_lokals_f64(ctx: "Ctx", scope: "Scope"):
     """Khai LAZY 1 local can cho bridge f32->f64 (chi 1 lan/ham)."""
     _co: "set[str]" = set()
-    for _d in ctx.locals_decl:
+    _ld9: "list[(str,TypeAnn)]" = ctx.locals_decl
+    for _d in _ld9:
         _co.add(_d[0])
     if P6W32 not in _co:
         _ta = TypeAnn('f32v128', None)
         ctx.locals_decl.append((P6W32, _ta))
-        scope.add_local(P6W32, len(ctx.locals_decl) - 1, _ta)
+        scope.add_local(P6W32, len(_ld9) - 1, _ta)
 
 
 def register_vector4_dtype():
@@ -706,7 +707,8 @@ def _new_v8_local(ctx: "Ctx") -> "str":
     newobj/call (da reproduce bang IL tay). Cap phat 1 local f32v trong ham
     dang dich de chua value truoc khi stobj. Khong them vao scratch_locals
     cua COMPILER (self-host se phai load Vector<T> tu assembly 4.0.0.0)."""
-    idx = len(ctx.locals_decl)
+    _ld9: "list[(str,TypeAnn)]" = ctx.locals_decl
+    idx = len(_ld9)
     name = '__v8tmp' + str(idx)
     ctx.locals_decl.append((name, TypeAnn('f32v', None)))
     return name
@@ -911,11 +913,12 @@ def _push_vnms8(args: "list[TkvNode]", scope: "Scope", out: "list[str]", ctx: "C
     # threshold as float32 scalar
     ctx.compile_expr(args[24], scope, out, 'f64', ctx)
     out.append('    conv.r4')
-    _tn = len(ctx.locals_decl)
+    _ld9: "list[(str,TypeAnn)]" = ctx.locals_decl
+    _tn = len(_ld9)
     _thr = '__nmsthr' + str(_tn)
     ctx.locals_decl.append((_thr, TypeAnn('f32', None)))
     out.append('    stloc ' + _thr)
-    _flag = len(ctx.locals_decl)
+    _flag = len(_ld9)
     ctx.locals_decl.append(('__nmsflag' + str(_flag), TypeAnn('i32', None)))
 
     lane = 0
@@ -952,7 +955,8 @@ def push_vnms8(args: "list[TkvNode]", scope: "Scope", out: "list[str]", dtype: "
 def _push_bilin8(args: "list[TkvNode]", scope: "Scope", out: "list[str]", ctx: "Ctx"):
     if len(args) != 15:
         raise SyntaxError("il_codegen: v_bilin8 can 15 tham so")
-    b = len(ctx.locals_decl)
+    _ld9: "list[(str,TypeAnn)]" = ctx.locals_decl
+    b = len(_ld9)
     names = {}
     for key in ['p', 'ox0', 'ox1', 'ax']:
         names[key] = '__v8b_' + key + str(b)
@@ -1126,7 +1130,8 @@ def _push_bilin8(args: "list[TkvNode]", scope: "Scope", out: "list[str]", ctx: "
 def _push_bilin8_rgb(args: "list[TkvNode]", scope: "Scope", out: "list[str]", ctx: "Ctx"):
     if len(args) != 19:
         raise SyntaxError("il_codegen: v_bilin8_rgb can 19 tham so")
-    b = len(ctx.locals_decl)
+    _ld9: "list[(str,TypeAnn)]" = ctx.locals_decl
+    b = len(_ld9)
     names = {}
     for key in ['p', 'ox0', 'ox1', 'ax']:
         names[key] = '__v8r_' + key + str(b)
