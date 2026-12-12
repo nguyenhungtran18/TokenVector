@@ -2148,10 +2148,17 @@ def _load_var_addr(name: "str", scope: "Scope", out: "list[str]"):
     if kind == 'local':
         out.append(f'    ldloca {idx}')
     elif kind == 'global':
-        raise SyntaxError(
-            f"il_codegen: bien global '{name}' chua ho tro goi instance method/str() "
-            f"can dia chi (vd '.upper()'/str(x)) - pham vi 'global' hien CHI ho tro "
-            f"doc/ghi don gian, khong ho tro nhu 1 local")
+        # Bien global (2026-12-12, fix #2): dia chi cua static field la
+        # 'ldsflda' - doi xung cua 'ldloca' cho local. Cach nay chi dung
+        # voi kieu GIA TRI (record/int... can dia chi cho 'call instance');
+        # kieu THAM CHIEU (list/dict/set/func/str) CHI can chinh tham chieu
+        # ('ldsfld') - ldsflda cua field tham chieu se khong verify duoc.
+        ta_g = _rb.ta
+        if ta_g.shape_ten in ('list', 'dict', 'set', 'frozenset', 'func') or ta_g.dtype == 'str':
+            out.append(f'    ldsfld {il_type_str(ta_g)} {scope.class_name}::{_il_ident(name)}')
+        else:
+            g_il = IL_SCALAR[ta_g.dtype] if ta_g.la_vo_huong() else il_type_str(ta_g)
+            out.append(f'    ldsflda {g_il} {scope.class_name}::{_il_ident(name)}')
     elif kind == 'selfarg':
         # 'self' trong 1 instance method DA LA dia chi tu dau (kieu !T&,
         # khong phai !T) - dung ldarg THANG (KHONG duoc ldarga lai,
@@ -2190,10 +2197,16 @@ def _store_var(name: "str", scope: "Scope", out: "list[str]"):
         out.append(f'    starg {idx}')
         return
     if kind == 'global':
-        raise SyntaxError(
-            f"il_codegen: bien global '{name}' chi ho tro gan don gian 'x = expr' "
-            f"(qua _stmt_assign_scalar) - duong ghi nay (vd compound-assign/bien vong "
-            f"lap) chua duoc ho tro cho 'global'")
+        # Ghi 'global x' qua duong phu (walrus/augassign-expr/loop var):
+        # gia tri DA o tren stack o moi diem goi - phat 'stsfld' giong het
+        # nhanh global cua _stmt_assign_scalar (fix #2, truoc day raise).
+        ta_g2 = _rb.ta
+        if ta_g2.la_vo_huong():
+            g_il2 = IL_SCALAR[ta_g2.dtype]
+        else:
+            g_il2 = il_type_str(ta_g2)
+        out.append(f'    stsfld {g_il2} {scope.class_name}::{_il_ident(name)}')
+        return
     if kind == 'boxed':
         # Bien bi closure bat (cell): gia tri DA o tren stack (tuple-assign, bien vong
         # lap...). Truoc day 'stloc' tho nhet 1 chuoi/so vao o kieu Cell -> rac (AV).
