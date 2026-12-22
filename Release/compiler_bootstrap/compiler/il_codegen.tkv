@@ -6780,6 +6780,33 @@ def _emit_container_coerce(arg_node: "TkvNode", arg_ta: "TypeAnn", param_ta: "Ty
     if src_il == dst_il:
         return 0
     tag = '__coerce' + str(nid(arg_node))
+    # FIX __coerce (2026-12-22), lop du phong: neu first-pass BO SOT vi tri
+    # nay (vd 1 statement kind chua goi collect_ternary_temps len chinh
+    # bieu thuc chua loi goi), tu cap phat 3 local an tai day thay vi nem
+    # "chua duoc khai bao" - cung co che voi __tern trong `_expr_ternary`
+    # (chuoi `.locals` duoc sinh SAU codegen tu ctx.locals_decl nen append
+    # luc nay van kip). Chi so slot = dem binding loai 'local'/'boxed' da
+    # co trong scope (dung ca cho generator, noi idx local gom ca tham so).
+    _coerce_missing = 0
+    try:
+        scope.tra(tag + '_src')
+    except Exception:
+        _coerce_missing = 1
+    if _coerce_missing == 1:
+        _next_idx = 0
+        for _nm in scope.vars:
+            _bd = scope.tra(_nm)
+            if _bd.kind == 'local' or _bd.kind == 'boxed':
+                _next_idx = _next_idx + 1
+        _src_ta2 = TypeAnn(arg_ta.dtype, 'list', elem_ta=arg_ta.elem_ta)
+        _out_ta2 = TypeAnn(param_ta.dtype, 'list', elem_ta=param_ta.elem_ta)
+        _i_ta2 = TypeAnn('i32', None)
+        scope.add_local(tag + '_src', _next_idx, _src_ta2)
+        ctx.locals_decl.append((tag + '_src', _src_ta2))
+        scope.add_local(tag + '_out', _next_idx + 1, _out_ta2)
+        ctx.locals_decl.append((tag + '_out', _out_ta2))
+        scope.add_local(tag + '_i', _next_idx + 2, _i_ta2)
+        ctx.locals_decl.append((tag + '_i', _i_ta2))
     src_idx = scope.tra(tag + '_src').idx
     out_idx = scope.tra(tag + '_out').idx
     i_idx = scope.tra(tag + '_i').idx
@@ -7467,6 +7494,15 @@ def _fpw_assign_zeros2d(stmt: "i32", ctx: "WalkCtx"):
 
 def _fpw_call_stmt(stmt: "i32", ctx: "WalkCtx"):
     call_node = lay_nut(stmt, 'call_node')
+    # FIX __coerce (2026-12-22): truoc day chi collect tung DOI SO - doi so la
+    # `var` (vd bien global list[f64] truyen vao tham so list[i32]) thi cay con
+    # cua no KHONG chua call node nao, nen `_khai_bien_tam_gen_cho_goi` khong
+    # bao gio khai 3 local an __coerceN_src/_out/_i cho chinh loi goi doc lap
+    # nay -> codegen nem "bien '__coerceN_src' chua duoc khai bao/tham so".
+    # Loi goi trong lenh GAN ('x = f(...)') khong gap vi fpw_assign_scalar
+    # collect ca RHS (chinh la call node). Collect ca call_node o day
+    # (`_walk_call_nodes` bao gom ca node goc) de phu dung vi tri nay.
+    ctx.collect_ternary_temps(call_node)
     for arg_node in eb_ds(call_node):
         ctx.collect_ternary_temps(arg_node)
     # 2026-08-12 (Task 3 random shuffle/sample): 1 so ten ham dispatch qua
